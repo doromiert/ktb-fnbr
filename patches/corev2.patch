@@ -1,5 +1,5 @@
 diff --git a/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp b/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
-index 4167bd3..00b8741 100644
+index 4167bd3..ca49373 100644
 --- a/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
 +++ b/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
 @@ -90,6 +90,12 @@
@@ -15,7 +15,7 @@ index 4167bd3..00b8741 100644
  #include "Logging/LogMacros.h"
  
  DEFINE_LOG_CATEGORY_STATIC(LogAthenaBots, Log, All);
-@@ -1150,10 +1156,169 @@ static void RecordShot(ECoreAthenaBotWeaponType Type, float Distance, bool bHit)
+@@ -1150,10 +1156,196 @@ static void RecordShot(ECoreAthenaBotWeaponType Type, float Distance, bool bHit)
  // Battle Royale's epic rarity (EFortRarity::Quality): a bot with guns below it still searches chests for better ones.
  static constexpr uint8_t EpicRarity = 3;
  
@@ -65,12 +65,37 @@ index 4167bd3..00b8741 100644
 +    return Threshold > 1.0f ? 1.0f : Threshold;
 +}
 +
++// Full tempo within 90 m of either combatant. Distance is a proxy for relevance,
++// never a source of player coordinates for aiming or navigation.
++static constexpr float DistantFight(float Range, bool Late)
++{
++    if (Late || Range <= 9000.f) return 0.f;
++    return Range >= 18000.f ? 1.f : (Range - 9000.f) / 9000.f;
++}
++
++struct FExchangePace
++{
++    float Resume = 0;
++    int Rounds = 0;
++    constexpr bool Waiting(float Now, float Remote) const { return Remote > 0 && Now < Resume; }
++    constexpr void Fired(float Now, float Remote, float Caution, bool Heavy)
++    {
++        if (Remote <= 0) { Resume = 0; Rounds = 0; return; }
++        ++Rounds;
++        if (Heavy || Rounds >= (Caution < .35f ? 3 : 2))
++        {
++            Resume = Now + Remote * (1.8f + 1.6f * Caution);
++            Rounds = 0;
++        }
++    }
++};
++
 +// Centimeters. Fear changes spacing, not awareness of a nearby armed rival.
 +// Away from the human fight, keep the smaller personal-space radius.
-+static constexpr bool CloseRival(float Distance, float HumanDistance, int Dial, bool Down, bool Armed, bool Shooting)
++static constexpr bool CloseRival(float Distance, float HumanDistance, int Dial, bool Down, bool Armed, bool Shooting, bool Late = false)
 +{
 +    return Dial > 0 && !Down && (Armed || Shooting)
-+        && Distance <= 600.0f + 400.0f * LocalAction(HumanDistance);
++        && Distance <= 600.0f + 400.0f * LocalAction(HumanDistance) - 370.f * DistantFight(HumanDistance, Late);
 +}
 +
 +static constexpr bool BreakDamageFocus(float RivalDistance, float AttackerDistance)
@@ -153,6 +178,8 @@ index 4167bd3..00b8741 100644
 +    TWeakObjectPtr<AFortPlayerPawnAthena> Owner;
 +    FVector Seen, Course, Hide, Peek, Breach, SearchArea;
 +    float HuntUntil = 0, BuiltAt = -100, PushUntil = 0, RecoverUntil = 0;
++    FExchangePace Pace;
++    float Remote = 0;
 +    bool RoomChest = false;
 +    TWeakObjectPtr<ABuildingSMActor> Passage;
 +    FVector Gate, Outward;
@@ -188,7 +215,7 @@ index 4167bd3..00b8741 100644
  // With a teammate down, every enemy within this distance is taken on before the revive (CoreV2 #373, Core's 🟡: 50 m,
  // the revive's own 60 m search being about as far). Epic has no counterpart: 11.40's revive skill set
  // (AI_skill_phoebe_bot_revive) has only ThresholdDistanceToSwitchReviveTarget and ReviveDelay, and Epic's bots don't
-@@ -2266,6 +2431,11 @@ FCoreAthenaBotController::FCoreAthenaBotController(FCoreAthenaBotManager* InMana
+@@ -2266,6 +2458,11 @@ FCoreAthenaBotController::FCoreAthenaBotController(FCoreAthenaBotManager* InMana
      : Manager(InManager)
      , Controller(InController)
      , BotIndex(InBotIndex)
@@ -200,7 +227,7 @@ index 4167bd3..00b8741 100644
      , Team(InTeam)
  {
  }
-@@ -3604,6 +3774,103 @@ void FCoreAthenaBotController::LogSlowUpdate(double UpdateMs, const FCoreProcess
+@@ -3604,6 +3801,103 @@ void FCoreAthenaBotController::LogSlowUpdate(double UpdateMs, const FCoreProcess
          FMath::Max(UpdateMs - StepsMs, 0.0));
  }
  
@@ -304,7 +331,7 @@ index 4167bd3..00b8741 100644
  void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
  {
  #if WITH_SERVER_CODE
-@@ -3657,8 +3924,152 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3657,8 +3951,152 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
      {
          BeginFreeFalling(Now);
      }
@@ -457,7 +484,7 @@ index 4167bd3..00b8741 100644
          FreeFalling(Now);
          // The storm hurts a skydiver as it does anyone outside the circle (only the distance across the map counts).
          TakeStormDamage(Now);
-@@ -3743,6 +4154,24 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3743,6 +4181,24 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
      {
          // Spread over the frames by the bot's index, so twenty bots in the last circle don't all trace in one frame.
          NextPerceptionTime = Now + 0.25f + (NextPerceptionTime <= 0.0f ? static_cast<float>(BotIndex % 8) * 0.033f : 0.0f);
@@ -482,7 +509,7 @@ index 4167bd3..00b8741 100644
          UpdateCurrentTarget(Now);
      }
      if (HealingItem && IsInCombat(Now))
-@@ -3777,11 +4206,206 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3777,11 +4233,206 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
              ReviveDoneAt = 0.0f;
          }
      }
@@ -689,7 +716,7 @@ index 4167bd3..00b8741 100644
      const wchar_t* Intent = L"attack";
      const double DecisionStarted = FPlatformTime::Seconds();
      // The storm closing in: a heal is put off until the bot is in (it stood still in the storm for a medkit's 10 s).
-@@ -3799,6 +4423,221 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3799,6 +4450,221 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
          }
          HideEndTime = 0.0f;
      }
@@ -911,7 +938,7 @@ index 4167bd3..00b8741 100644
      // Mid-revive, the bot keeps at it unless an enemy is close or shooting at it.
      if (ReviveDoneAt > 0.0f && (ReviveTarget || RevivePlayer.Get()) && !IsUnderThreat(Now) && ReviveTeammate(Now))
      {
-@@ -3813,6 +4652,18 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3813,6 +4679,18 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
          SetTargeting(false);
          Intent = L"build";
      }
@@ -930,7 +957,7 @@ index 4167bd3..00b8741 100644
      else if (HealingItem || !RangeAttack(Now))
      {
          StopFiring();
-@@ -3837,12 +4688,17 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3837,12 +4715,17 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
          {
              Intent = L"revive";
          }
@@ -949,7 +976,7 @@ index 4167bd3..00b8741 100644
          {
              Intent = L"loot healing";
          }
-@@ -3852,6 +4708,10 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3852,6 +4735,10 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
              StopMoving();
              Intent = L"bunker";
          }
@@ -960,7 +987,7 @@ index 4167bd3..00b8741 100644
          // The mode's objective on the map (an Endgame stone), as players race for it.
          else if (GoForObjectivePickup(Now))
          {
-@@ -3866,21 +4726,56 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3866,21 +4753,56 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
          {
              Intent = L"marker";
          }
@@ -1025,7 +1052,7 @@ index 4167bd3..00b8741 100644
          }
          else
          {
-@@ -3907,6 +4802,22 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3907,6 +4829,22 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
              StopHarvesting();
          }
      }
@@ -1048,7 +1075,7 @@ index 4167bd3..00b8741 100644
      // A slow decision (a hitch in the summary) is named, with what the bot was doing.
      if (const double DecisionMs = (FPlatformTime::Seconds() - DecisionStarted) * 1000.0; DecisionMs > 50.0)
      {
-@@ -3931,11 +4842,11 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
+@@ -3931,11 +4869,11 @@ void FCoreAthenaBotController::Tick(float Now, float DeltaSeconds)
          AFortPawn* Target = CurrentTarget.Get();
          UCharacterMovementComponent* Movement = static_cast<ACharacter*>(reinterpret_cast<APawn*>(Pawn))->CharacterMovement;
          const FVector Velocity = Movement ? static_cast<FVector>(Movement->Velocity) : FVector();
@@ -1062,7 +1089,7 @@ index 4167bd3..00b8741 100644
      }
  #endif
  }
-@@ -4323,6 +5234,7 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
+@@ -4323,6 +5261,7 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
          AFortPawn* Pawn;
          float Distance;
          bool bDowned;
@@ -1070,7 +1097,7 @@ index 4167bd3..00b8741 100644
      };
      TArray<FCandidate> Candidates;
      bool bHasStandingCandidate = false;
-@@ -4330,7 +5242,7 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
+@@ -4330,7 +5269,7 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
      // The sight config of its alert level (UFortAthenaAIBotAlertLevelConfig: Unaware, or AlertedAndUp once it is fighting
      // or was just hurt): an enemy comes into view within SightRadius and stays in view out to LoseSightRadius.
      const FCoreAthenaBotPerceptionSkills& Perception = AIBotSkills.Perception;
@@ -1079,7 +1106,7 @@ index 4167bd3..00b8741 100644
      const float SightRadius = bAlerted ? Perception.AlertedSightRadius : Perception.UnawareSightRadius;
      const float LoseSightRadius = bAlerted ? Perception.AlertedLoseSightRadius : Perception.UnawareLoseSightRadius;
      const float PeripheralVisionHalfAngle = bAlerted ? Perception.AlertedPeripheralVisionHalfAngle : Perception.UnawarePeripheralVisionHalfAngle;
-@@ -4343,13 +5255,100 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
+@@ -4343,13 +5282,101 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
      bool bTeammateDown = false;
      if (Manager->GetTeamSize() > 1 && State != ECoreAthenaBotState::Warmup)
      {
@@ -1122,6 +1149,7 @@ index 4167bd3..00b8741 100644
 +            }
 +        }
 +    }
++    const bool Late = Manager->GetAliveBotCount() <= LateGameBotCount;
 +    // A burst gives a rough location, never a target through a wall. Only two
 +    // extra listeners per shooter, with a cooldown to avoid dragging the lobby in.
 +    auto& Check = Investigations[static_cast<unsigned>(BotIndex) % 128];
@@ -1184,7 +1212,7 @@ index 4167bd3..00b8741 100644
          }
      }
      for (const TWeakObjectPtr<AFortPawn>& Weak : Manager->GetEnemyPawns())
-@@ -4369,22 +5368,31 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
+@@ -4369,22 +5396,31 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
              continue;
          }
          // Seen only inside its view cone, as 8.30's sight sense sees (UAISenseConfig_Sight's peripheral angle): it spotted
@@ -1197,7 +1225,7 @@ index 4167bd3..00b8741 100644
 +        FCoreAthenaBotController* OtherBot = !bWarmup && Distance <= 1000.0f ? Manager->FindBot(reinterpret_cast<UObject*>(Other)) : nullptr;
 +        const bool HeardCloseShot = OtherBot && Distance <= 800.0f && !Other->bIsDBNO && RecentShots(OtherBot, Now);
 +        const bool Close = OtherBot && CloseRival(Distance, HumanDistance, Manager->GetSettings().BotFightChance,
-+            Other->bIsDBNO, OtherBot->HasUsableWeapon(), HeardCloseShot || (Distance > 800.0f && RecentShots(OtherBot, Now)));
++            Other->bIsDBNO, OtherBot->HasUsableWeapon(), HeardCloseShot || (Distance > 800.0f && RecentShots(OtherBot, Now)), Late || bOnPlayersTeam || OtherBot->IsOnPlayersTeam());
 +        if (bHasFacingYaw && (Other != Previous || !bHasVisualLineOfSightOnTarget) && Distance > SightAutoSuccessRange && !HeardCloseShot)
          {
              const FVector ToOther = Direction2D(Location, LocationOf(Other));
@@ -1223,7 +1251,7 @@ index 4167bd3..00b8741 100644
          {
              ++BotsIgnored;
              continue;
-@@ -4393,9 +5401,9 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
+@@ -4393,9 +5429,9 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
          // stays its target unless another is much closer (it turned from one to the other and back).
          const bool bDowned = Other->bIsDBNO;
          bHasStandingCandidate = bHasStandingCandidate || !bDowned;
@@ -1236,7 +1264,7 @@ index 4167bd3..00b8741 100644
      }
      // A Cube Monster (an AI pawn the game's attitude says is hostile to this bot: team Monster against the HumanPvP teams)
      // that comes close, or that is the one hitting it, is fought like an enemy (CoreV2 #446: the bots let the fiends and
-@@ -4430,63 +5438,103 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
+@@ -4430,65 +5466,129 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
      }
      Algo::StableSort(Candidates, [](const FCandidate& A, const FCandidate& B) { return A.Distance < B.Distance; });
  
@@ -1332,26 +1360,34 @@ index 4167bd3..00b8741 100644
 -    if (!NewTarget && AttackerPawn && (LocationOf(AttackerPawn) - Location).Size() <= Perception.AlertedLoseSightRadius)
 +    if (NewTarget && NewTarget != Previous && HumanDistance >= 0 && HumanDistance < 4000 &&
 +        FCoreAthenaBotManager::IsBotPawn(reinterpret_cast<const UObject*>(NewTarget)) && Dist2D(Location, LocationOf(NewTarget)) < 1000)
-     {
--        // Whoever hurt the bot is its target, but it only shoots once it sees them (it used to fire back through walls).
--        const FVector AttackerLocation = LocationOf(AttackerPawn);
--        NewTarget = AttackerPawn;
--        bInSight = HasClearShot(Pawn, Eye, FVector(AttackerLocation.X, AttackerLocation.Y, AttackerLocation.Z + 40.0f), AttackerPawn);
++    {
 +        UE_LOG(LogAthenaBots, Log, TEXT("Battle Royale bots: %s switches to nearby rival %s at %.1f m (human %.1f m, fear %.2f)"),
 +            *BotName, *NameOf(NewTarget), Dist2D(Location, LocationOf(NewTarget)) / 100.f, HumanDistance / 100.f, Fear);
-     }
--
--    // Out of sight behind the builds it just put up around itself, the last target isn't forgotten (RangeAttack breaks in).
--    if (!NewTarget && Previous && !Previous->bIsDying && Now - LastTargetInSightTime < 15.0f && (LocationOf(Previous) - Location).Size() < 3000.0f && IsTargetBoxedIn(Previous))
++    }
 +    if (!NewTarget && AttackerPawn)
      {
--        NewTarget = Previous;
-+        const FVector AttackerLocation = LocationOf(AttackerPawn);
+-        // Whoever hurt the bot is its target, but it only shoots once it sees them (it used to fire back through walls).
+         const FVector AttackerLocation = LocationOf(AttackerPawn);
+-        NewTarget = AttackerPawn;
+-        bInSight = HasClearShot(Pawn, Eye, FVector(AttackerLocation.X, AttackerLocation.Y, AttackerLocation.Z + 40.0f), AttackerPawn);
 +        if (HasClearShot(Pawn, Eye, FVector(AttackerLocation.X, AttackerLocation.Y, AttackerLocation.Z + 40.0f), AttackerPawn))
 +        {
 +            NewTarget = AttackerPawn;
 +            bInSight = true;
 +        }
+     }
+
+-    // Out of sight behind the builds it just put up around itself, the last target isn't forgotten (RangeAttack breaks in).
+-    if (!NewTarget && Previous && !Previous->bIsDying && Now - LastTargetInSightTime < 15.0f && (LocationOf(Previous) - Location).Size() < 3000.0f && IsTargetBoxedIn(Previous))
++    // Extrapolate from two observations only. Never accumulate error per tick or refresh memory by hitting a wall.
++    if (!NewTarget && Previous && Previous == LastSeenTarget.Get() && !Previous->IsPendingKill() && !Previous->bIsDying
++        && Now - LastTargetSensedTime < Mind.SearchFor && (Mind.Seen - Location).Size() <= TargetForgetDistance
++        && (!Previous->bIsDBNO || !ShouldDeferThirst(Previous, Now)))
+     {
+         NewTarget = Previous;
++        const float Age = Now - LastTargetSensedTime;
++        const FVector Estimate = Mind.Seen + (Mind.Course + RotateYaw(Direction2D(Location, Mind.Seen), 90) * Mind.Error) * GuessSeconds(Age);
++        LastSeenTargetLocation = DuoForbidden(Estimate) ? Mind.Seen : Estimate;
      }
 -    // Nor is one that just ducked behind cover: the bot remembers it for TargetForgetTime, while within
 -    // TargetForgetDistance of where it last saw it (Phoebe's ThreatLKP forget time and distance), and RangeAttack aims
@@ -1360,25 +1396,40 @@ index 4167bd3..00b8741 100644
 -    if (!NewTarget && Previous && Previous == LastSeenTarget.Get() && !Previous->bIsDying && !Previous->IsPendingKill() && Now - LastTargetInSightTime < TargetForgetTime
 -        && (LastSeenTargetLocation - Location).Size() <= TargetForgetDistance && (!Previous->bIsDBNO || !ShouldDeferThirst(Previous, Now)))
 +
-+    // Extrapolate from two observations only. Never accumulate error per tick or refresh memory by hitting a wall.
-+    if (!NewTarget && Previous && Previous == LastSeenTarget.Get() && !Previous->IsPendingKill() && !Previous->bIsDying
-+        && Now - LastTargetSensedTime < Mind.SearchFor && (Mind.Seen - Location).Size() <= TargetForgetDistance
-+        && (!Previous->bIsDBNO || !ShouldDeferThirst(Previous, Now)))
++    // Evaluate both ends once per perception update. A bot shooting into a fight
++    // near a player keeps normal timing even when the shooter itself is far away.
++    Mind.Remote = 0;
++    if (NewTarget && !Late && !bWarmup && !bOnPlayersTeam && HumanDistance > 9000.f)
      {
-         NewTarget = Previous;
+-        NewTarget = Previous;
 -        // For LoseSightTime after it went out of view it is still sensed where it really is (UAISense_Sight keeps the
 -        // stimulus that long in Phoebe's perception); its last known position only stays put after that.
 -        if (Now - LastTargetSensedTime < TargetLoseSightTime)
--        {
++        auto* Rival = Manager->FindBot(reinterpret_cast<UObject*>(NewTarget));
++        if (Rival && !Rival->IsOnPlayersTeam())
+         {
 -            LastSeenTargetLocation = LocationOf(Previous);
--        }
-+        const float Age = Now - LastTargetSensedTime;
-+        const FVector Estimate = Mind.Seen + (Mind.Course + RotateYaw(Direction2D(Location, Mind.Seen), 90) * Mind.Error) * GuessSeconds(Age);
-+        LastSeenTargetLocation = DuoForbidden(Estimate) ? Mind.Seen : Estimate;
++            float Nearest = HumanDistance;
++            if (auto* Mode = Manager->GetGameMode())
++            {
++                const auto& Players = Mode->AlivePlayers;
++                const FVector End = bInSight ? LocationOf(NewTarget) : LastSeenTargetLocation;
++                for (int32_t I = 0; I < Players.Num(); ++I)
++                {
++                    auto* Human = Players[I] ? Cast<AFortPawn>(reinterpret_cast<UObject*>(Players[I]->GetPawn())) : nullptr;
++                    if (Human && !Human->IsPendingKill() && !Human->bIsDying)
++                        Nearest = FMath::Min(Nearest, static_cast<float>((LocationOf(Human) - End).Size()));
++                }
++            }
++            Mind.Remote = DistantFight(Nearest, Late);
+         }
      }
- 
+-
++    if (Mind.Remote <= 0) Mind.Pace = {};
      if (NewTarget != CurrentTarget.Get())
-@@ -4503,10 +5551,20 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
+     {
+         CurrentTarget = NewTarget;
+@@ -4503,10 +5603,20 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
      bHasVisualLineOfSightOnTarget = bInSight;
      if (NewTarget && bInSight)
      {
@@ -1400,7 +1451,7 @@ index 4167bd3..00b8741 100644
          TargetForgetDistance = RollWithDeviation(Perception.ThreatLKPForgetDistance, Perception.ThreatLKPForgetDistanceDeviation);
          TargetLoseSightTime = RollWithDeviation(Perception.LoseSightTime, Perception.LoseSightRandomDeviation);
      }
-@@ -4519,7 +5577,7 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
+@@ -4519,7 +5629,7 @@ void FCoreAthenaBotController::UpdateCurrentTarget(float Now)
  #endif
  }
  
@@ -1409,7 +1460,7 @@ index 4167bd3..00b8741 100644
  {
      // Whoever it is fighting or going for it is fought back (its shots hurt this bot, or will).
      AFortPlayerPawnAthena* Pawn = GetPawn();
-@@ -4527,15 +5585,12 @@ bool FCoreAthenaBotController::WillEngageBot(FCoreAthenaBotController* Other, fl
+@@ -4527,15 +5637,12 @@ bool FCoreAthenaBotController::WillEngageBot(FCoreAthenaBotController* Other, fl
      {
          return true;
      }
@@ -1431,7 +1482,7 @@ index 4167bd3..00b8741 100644
  }
  
  bool FCoreAthenaBotController::ShouldDeferThirst(AFortPawn* Downed, float Now) const
-@@ -4974,7 +6029,7 @@ void FCoreAthenaBotController::ManageWeapon(float Now)
+@@ -4974,7 +6081,7 @@ void FCoreAthenaBotController::ManageWeapon(float Now)
      if (Target && bHasVisualLineOfSightOnTarget && Now >= NextWeaponSwitch)
      {
          const float Distance = (LocationOf(Target) - LastKnownPosition).Size();
@@ -1440,7 +1491,7 @@ index 4167bd3..00b8741 100644
          if (ForRange >= 0 && ForRange != EquippedIndex)
          {
              const FCoreAthenaBotWeapon& Next = WeaponList[ForRange];
-@@ -5979,6 +7034,135 @@ void FCoreAthenaBotController::CheckWeaponFireResult(float Now)
+@@ -5979,6 +7086,135 @@ void FCoreAthenaBotController::CheckWeaponFireResult(float Now)
          bWorks ? L"works, the game fires it" : L"spent no ammo, Core fires it", WeaponFireAmmoBefore, AmmoNow, *NameOf(static_cast<UObject*>(Weapon->ActiveAbility)));
  }
  
@@ -1576,7 +1627,7 @@ index 4167bd3..00b8741 100644
  bool FCoreAthenaBotController::RangeAttack(float Now)
  {
  #if WITH_SERVER_CODE
-@@ -6002,7 +7186,8 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6002,7 +7238,8 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
          return false;
      }
      const FVector Location = LocationOf(Pawn);
@@ -1586,7 +1637,7 @@ index 4167bd3..00b8741 100644
      const float Distance = (TargetLocation - Location).Size();
      const bool bArmed = HasUsableWeapon();
      // Skydiving or gliding (its weapon holstered, CanFireWeapon), a bot neither shoots, swings nor aims down sights, as a
-@@ -6018,26 +7203,42 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6018,26 +7255,42 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
                  Pawn->bIsSkydiving ? L"yes" : L"no", Pawn->bIsParachuteOpen ? L"open" : L"closed");
          }
      }
@@ -1633,7 +1684,7 @@ index 4167bd3..00b8741 100644
              }
              else
              {
-@@ -6091,9 +7292,12 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6091,9 +7344,12 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
      // time, and by the shot's flight time: the distance to that lagged spot over the held weapon's GetProjectileSpeed
      // (0 for the hitscan guns; a launcher's rocket or grenade). Epic skips the lead when the sum is not positive.
      {
@@ -1647,7 +1698,7 @@ index 4167bd3..00b8741 100644
          {
              ++Stale;
          }
-@@ -6101,7 +7305,7 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6101,7 +7357,7 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
          {
              TargetSamples.RemoveAt(0, Stale);
          }
@@ -1656,7 +1707,7 @@ index 4167bd3..00b8741 100644
          const float SampleTime = Now - Reaction;
          int32_t Next = 1;
          while (Next < TargetSamples.Num() - 1 && TargetSamples[Next].Time < SampleTime)
-@@ -6109,7 +7313,7 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6109,7 +7365,7 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
              ++Next;
          }
          FVector LaggedLocation = TargetSamples[0].Location;
@@ -1665,7 +1716,7 @@ index 4167bd3..00b8741 100644
          if (TargetSamples.Num() > 1)
          {
              const FTargetSample& From = TargetSamples[Next - 1];
-@@ -6133,7 +7337,7 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6133,7 +7389,7 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
          }
          const float ProjectileSpeed = HeldWeapon ? HeldWeapon->ProjectileSpeed : 0.0f;
          const float TravelTime = ProjectileSpeed > 0.0f ? (LaggedLocation - Location).Size() / ProjectileSpeed : 0.0f;
@@ -1674,7 +1725,7 @@ index 4167bd3..00b8741 100644
      }
      // The tracking offset: across the line of fire (Epic's is along the aim direction crossed with up, so never up or
      // down), the modifier times the weapon's MaxTrackingOffsetError at this distance (hip fire or aiming down sights),
-@@ -6141,12 +7345,16 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6141,12 +7397,16 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
      {
          const FCoreAthenaBotWeapon* const Held = !bPickaxeEquipped && EquippedIndex >= 0 && EquippedIndex < WeaponList.Num() ? &WeaponList[EquippedIndex] : nullptr;
          const float MaxOffsetError = MaxWeaponTrackingOffsetError(Held ? Held->Type : ECoreAthenaBotWeaponType::Other, bPickaxeEquipped, bTargeting, Distance);
@@ -1693,7 +1744,7 @@ index 4167bd3..00b8741 100644
 
      // Keep a fighting distance: close in from afar, back off when too close (a shotgun or the pickaxe wants it close).
      // With the storm closing in (ShouldHeadForSafeZone), it fights on the way: it keeps heading in, shooting, instead
-@@ -6181,6 +7389,17 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6181,6 +7441,17 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
          }
          MoveTowards(TargetLocation, Now, 80.0f);
      }
@@ -1711,7 +1762,7 @@ index 4167bd3..00b8741 100644
      else if (Distance > IdealAttackRange)
      {
          // 12.30's evaluator (sub_FFFF80091FDCE120) only sets MoveToDestination while the target is past IdealAttackRange,
-@@ -6192,9 +7411,18 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6192,9 +7463,18 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
      else
      {
          StopMoving();
@@ -1733,7 +1784,7 @@ index 4167bd3..00b8741 100644
          }
          // Strafing (the community list: bots strafe in fights): side to side across the line of fire, changing
          // direction every second or so.
-@@ -6227,7 +7455,7 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6227,7 +7507,7 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
      // The first shot waits for the weapon's DelayBeforeFirstShot (11.40's FRangedWeaponSkill; the pickaxe takes the Default
      // category, Core's choice: Epic's melee attack has none).
      const FCoreAthenaBotRangedWeaponSkill& WeaponSkill = RangedWeaponSkillOf(Ready);
@@ -1742,11 +1793,18 @@ index 4167bd3..00b8741 100644
      const bool bLoaded = bPickaxeEquipped ? Distance < 250.0f : (EquippedWeapon.Get() && EquippedWeapon.Get()->AmmoCount > 0);
      // A launcher's shot is the game's projectile (FireProjectile), whose explosion takes its shooter too: Battle Royale's
      // GA_Ranged_GenericProjectileExplosive_Athena hits pawns in a 5 m sphere without leaving out the instigator. A player
-@@ -6247,7 +7475,49 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6247,7 +7527,56 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
      const bool bNeedsTargeting = bReady && bLoaded && Ready && !bTargeting && FiringRestrictedToTargetingActive(Ready->WeaponInfoCategory, Distance);
      if (bReady && bLoaded && bCanFire && !bFiring && !bLauncherTooClose && !bOutOfReach && !bNeedsTargeting)
      {
 -        FireShot(Target, Distance);
++        // Keep moving and taking cover during the pause. Never extend the weapon's
++        // own cooldown, which would carry over on switching to a human target.
++        if (Mind.Pace.Waiting(Now, Mind.Remote))
++        {
++            BurstUntil = 0;
++            return true;
++        }
 +        if (!HasAttackTurn(Target, Pawn, Now))
 +        {
 +            // No accumulated burst or catch-up shots on handoff.
@@ -1793,7 +1851,16 @@ index 4167bd3..00b8741 100644
          bFiring = true;
          if (ShotsFired++ == 0)
          {
-@@ -6280,6 +7550,16 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+@@ -6267,6 +7596,8 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
+         // the gun's interval until the hold ends. While it is held the gun keeps its own cadence: a round that was due
+         // since the last tick counts from when it was due, not from the tick (a weapon's refire timer carries its
+         // remainder), else the tick rounds 14 a second down to 10.
++        if (!bPickaxeEquipped && Ready && Mind.Remote > 0)
++            Mind.Pace.Fired(Now, Mind.Remote, BaseFear, WeaponInterval >= .45f || Ready->Type == ECoreAthenaBotWeaponType::Shotgun);
+         const bool bHeldTrigger = Now < BurstUntil && NextShotTime > Now - WeaponInterval && NextShotTime <= Now;
+         const float ShotTime = bHeldTrigger ? NextShotTime : Now;
+         if (Held)
+@@ -6280,6 +7611,16 @@ bool FCoreAthenaBotController::RangeAttack(float Now)
              NextTriggerPressTime = Now + Hold + RollWithDeviation(WeaponSkill.DelayBetweenShots, WeaponSkill.DelayDeviationTimeBetweenShots);
          }
          NextShotTime = ShotTime + WeaponInterval < BurstUntil ? ShotTime + WeaponInterval : FMath::Max(NextTriggerPressTime, ShotTime + WeaponInterval);
@@ -1810,7 +1877,7 @@ index 4167bd3..00b8741 100644
          // A held fire cue lasts while the trigger would be: through to the next shot when it follows at about the gun's
          // own rate, else for one shot's interval.
          if (!FireCueTag.IsNone())
-@@ -6301,7 +7581,7 @@ bool FCoreAthenaBotController::IsTargetBoxedIn(AFortPawn* Target) const
+@@ -6301,7 +7642,7 @@ bool FCoreAthenaBotController::IsTargetBoxedIn(AFortPawn* Target) const
          return false;
      }
      const FVector From = LocationOf(Pawn) + FVector(0.0f, 0.0f, 50.0f);
@@ -1819,7 +1886,7 @@ index 4167bd3..00b8741 100644
      FVector Hit;
      UObject* HitActor = nullptr;
      UObject* HitComponent = nullptr;
-@@ -6310,6 +7590,15 @@ bool FCoreAthenaBotController::IsTargetBoxedIn(AFortPawn* Target) const
+@@ -6310,6 +7651,15 @@ bool FCoreAthenaBotController::IsTargetBoxedIn(AFortPawn* Target) const
          return false;
      }
      ABuildingSMActor* Building = HitActor ? Cast<ABuildingSMActor>(HitActor) : nullptr;
@@ -1835,7 +1902,7 @@ index 4167bd3..00b8741 100644
      // A player's piece (a wall, floor, ramp or roof), within a tile of the target.
      return Building && Building->bPlayerPlaced && !Building->bDestroyed && (Hit - To).Size() < 600.0f;
  }
-@@ -6393,46 +7682,83 @@ bool FCoreAthenaBotController::GoForObjectivePickup(float Now)
+@@ -6393,46 +7743,83 @@ bool FCoreAthenaBotController::GoForObjectivePickup(float Now)
  #endif
  }
  
@@ -1930,7 +1997,7 @@ index 4167bd3..00b8741 100644
          {
              Target = Nearest;
              LootTargetTime = Now;
-@@ -6453,10 +7779,10 @@ bool FCoreAthenaBotController::Loot(float Now, float MaxDistance)
+@@ -6453,10 +7840,10 @@ bool FCoreAthenaBotController::Loot(float Now, float MaxDistance)
      // The time spent going for it counts (not the time the bot spent on a container meanwhile).
      LootTargetTime += Now - LastLootPursuit > 0.5f ? Now - LastLootPursuit : 0.0f;
      LastLootPursuit = Now;
@@ -1943,7 +2010,7 @@ index 4167bd3..00b8741 100644
      {
          MarkUnreachable(Target);
          LootTarget = nullptr;
-@@ -6473,10 +7799,15 @@ bool FCoreAthenaBotController::Loot(float Now, float MaxDistance)
+@@ -6473,10 +7860,15 @@ bool FCoreAthenaBotController::Loot(float Now, float MaxDistance)
      // Right above or below it (another floor, a roof): out of reach for a bot without a path. With a navmesh the path
      // takes it up the stairs, so it is given a few seconds first (CoreV2 #252: ammo on an upper floor was given up as
      // the bot walked under it).
@@ -1961,7 +2028,7 @@ index 4167bd3..00b8741 100644
          {
              LootTargetTime = Now;
              return true;
-@@ -6750,6 +8081,7 @@ bool FCoreAthenaBotController::PlayEmote(float Now, float Duration)
+@@ -6750,6 +8142,7 @@ bool FCoreAthenaBotController::PlayEmote(float Now, float Duration)
  void FCoreAthenaBotController::TakePickup(AFortPickup* Pickup)
  {
  #if WITH_SERVER_CODE
@@ -1969,7 +2036,7 @@ index 4167bd3..00b8741 100644
      FBotUpdateStep Step(*this, L"pick up", reinterpret_cast<const UObject*>(Pickup->PrimaryPickupItemEntry.ItemDefinition));
      // Into the bot's own inventory (8.30 keeps it in the controller's AFortInventory; Core's brain holds it), and the
      // pickup is gone as when a player takes it.
-@@ -7195,6 +8527,20 @@ void FCoreAthenaBotController::Wander(float Now)
+@@ -7195,6 +8588,20 @@ void FCoreAthenaBotController::Wander(float Now)
                  Angle = FMath::Atan2(Heading.Y, Heading.X) + RandomRange(-1.05f, 1.05f);
              }
          }
@@ -1990,7 +2057,7 @@ index 4167bd3..00b8741 100644
          float Distance = RandomRange(Range * 0.3f, Range);
          WanderGoal = FVector(Around.X + FMath::Cos(Angle) * Distance, Around.Y + FMath::Sin(Angle) * Distance, Location.Z);
          // By its player, a squad spreads out as players do: of a few spots around them, the one farthest from where its
-@@ -7353,8 +8699,16 @@ bool FCoreAthenaBotController::Investigate(float Now)
+@@ -7353,8 +8760,16 @@ bool FCoreAthenaBotController::Investigate(float Now)
          return Other && !Other->bIsDying && !Other->IsPendingKill() && Manager->TeamOfPawn(Other) != Team && Dist2D(LocationOf(Other), Location) < Range
              && (!bHasZone || Dist2D(LocationOf(Other), Center) < Radius);
      };
@@ -2008,7 +2075,7 @@ index 4167bd3..00b8741 100644
      {
          Target = nullptr;
          HuntTarget = nullptr;
-@@ -7381,11 +8735,15 @@ bool FCoreAthenaBotController::Investigate(float Now)
+@@ -7381,11 +8796,15 @@ bool FCoreAthenaBotController::Investigate(float Now)
          {
              return false;
          }
@@ -2025,7 +2092,7 @@ index 4167bd3..00b8741 100644
      return true;
  #else
      return false;
-@@ -7491,7 +8849,7 @@ bool FCoreAthenaBotController::SelectNextPOI(float Now)
+@@ -7491,7 +8910,7 @@ bool FCoreAthenaBotController::SelectNextPOI(float Now)
  #endif
  }
  
@@ -2034,7 +2101,7 @@ index 4167bd3..00b8741 100644
  {
  #if WITH_SERVER_CODE
      // A path on the invoker navmesh (Core's UAthenaNavSystem) where there is one, else the pawn's own movement input,
-@@ -7503,6 +8861,29 @@ void FCoreAthenaBotController::MoveTowards(const FVector& Destination, float Now
+@@ -7503,6 +8922,29 @@ void FCoreAthenaBotController::MoveTowards(const FVector& Destination, float Now
          return;
      }
      const FVector Location = LocationOf(Pawn);
@@ -2064,7 +2131,7 @@ index 4167bd3..00b8741 100644
      if (Dist2D(Location, Destination) <= AcceptanceRadius)
      {
          StopMoving();
-@@ -8048,7 +9429,10 @@ void FCoreAthenaBotController::UpdateTrackingError(AFortPawn* Target, float Now,
+@@ -8048,7 +9490,10 @@ void FCoreAthenaBotController::UpdateTrackingError(AFortPawn* Target, float Now,
  {
      // 11.50 0xFFFF80089A364320 (AFortAthenaAIBotController's tracking error update on its aiming digested skill set).
      const FCoreAthenaBotAimingSkills& Aiming = AIBotSkills.Aiming;
@@ -2076,7 +2143,7 @@ index 4167bd3..00b8741 100644
      // Epic's "against AIs": a target pawn no player controls.
      const bool bPlayerTarget = Target && Cast<AFortPlayerPawnAthena>(Target) && !FCoreAthenaBotManager::IsBotPawn(reinterpret_cast<const UObject*>(Target));
      if (bNewTarget)
-@@ -8260,6 +9644,10 @@ static bool GetOwnedGameplayTags(UObject* Actor, FGameplayTagContainer& OutTags)
+@@ -8260,6 +9705,10 @@ static bool GetOwnedGameplayTags(UObject* Actor, FGameplayTagContainer& OutTags)
  bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
  {
  #if WITH_SERVER_CODE
@@ -2087,7 +2154,7 @@ index 4167bd3..00b8741 100644
      // Ammo boxes are worth it while the bot wants ammo for its guns; chests while it wants anything, a better gun too
      // (a free slot, or one below epic: the community list, bots look for better loot).
      AFortPlayerPawnAthena* Pawn = GetPawn();
-@@ -8273,6 +9661,15 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
+@@ -8273,6 +9722,15 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
      }
      const bool bWantsChest = bWantsAmmo || bWantsBetter || Consumables.Num() == 0;
      ABuildingContainer* Target = ContainerTarget.Get();
@@ -2103,7 +2170,7 @@ index 4167bd3..00b8741 100644
      if (Target && (Target->IsPendingKill() || Target->bDestroyed || Target->IsAlreadySearched(reinterpret_cast<AFortPawn*>(Pawn))))
      {
          Manager->OnContainerSearched(Target);
-@@ -8286,27 +9683,39 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
+@@ -8286,27 +9744,39 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
          return false;
      }
      const FVector Location = LocationOf(Pawn);
@@ -2149,7 +2216,7 @@ index 4167bd3..00b8741 100644
              }
          }
          if (Target != ContainerTarget.Get())
-@@ -8320,6 +9729,7 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
+@@ -8320,6 +9790,7 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
      {
          return false;
      }
@@ -2157,7 +2224,7 @@ index 4167bd3..00b8741 100644
      // Farther than this call looks: kept for the goal's call.
      if (Dist2D(LocationOf(Target), Location) > MaxDistance && SearchUntil <= 0.0f)
      {
-@@ -8354,6 +9764,14 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
+@@ -8354,6 +9825,14 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
          }
          SearchUntil = 0.0f;
          const bool bLoot = TimedStep(*this, L"search", Target, [&] { return Target->ServerOnAttemptInteract(reinterpret_cast<AFortPawn*>(Pawn)); });
@@ -2172,7 +2239,7 @@ index 4167bd3..00b8741 100644
          ++ContainersSearched;
          UE_LOG(LogAthenaBots, Log, TEXT("Battle Royale bots: %s searches %s%s"), *BotName, *NameOf(reinterpret_cast<UObject*>(Target)), bLoot ? L"" : L" (nothing came out)");
          // A successful search scores as a player's does (CoreV2 #387): AFortPlayerController::
-@@ -8366,16 +9784,23 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
+@@ -8366,16 +9845,23 @@ bool FCoreAthenaBotController::SearchContainer(float Now, float MaxDistance)
              PlayerState->HandleScoringEvent(ContainerTags);
          }
          Manager->OnContainerSearched(Target);
@@ -2199,7 +2266,7 @@ index 4167bd3..00b8741 100644
          {
              ContainerTargetTime = Now;
              return true;
-@@ -8877,6 +10302,23 @@ static constexpr int32_t FallbackBuildingPieceCost = 10;
+@@ -8877,6 +10363,23 @@ static constexpr int32_t FallbackBuildingPieceCost = 10;
  // thickness, with room to spare), and the most a wall may stand above the ground at its middle: a player's wall
  // needs the world's support, and shots passed under a bot's wall hanging over a dip.
  static constexpr float BotWallClearance = 60.0f;
@@ -2223,7 +2290,7 @@ index 4167bd3..00b8741 100644
  static constexpr float MaxWallGroundGap = 50.0f;
 
  // A grid axis: 0 +X, 1 +Y, 2 -X, 3 -Y (a quarter turn to the right each, as yaw turns X towards Y).
-@@ -8954,6 +10396,192 @@ static UClass* PlayerBuildingClass(int32_t Piece, int32_t MaterialKind)
+@@ -8954,6 +10457,192 @@ static UClass* PlayerBuildingClass(int32_t Piece, int32_t MaterialKind)
      return Classes[Piece][MaterialKind];
  }
  
@@ -2416,7 +2483,7 @@ index 4167bd3..00b8741 100644
  static UBuildingStructuralSupportSystem* StructuralSupportSystemOf(UWorld* World)
  {
      AFortGameStateZone* GameState = World ? Cast<AFortGameStateZone>(reinterpret_cast<UObject*>(World->GetGameState())) : nullptr;
-@@ -9128,15 +10756,16 @@ FVector FCoreAthenaBotController::WayAhead(float Now, const FVector& Location) c
+@@ -9128,15 +10817,16 @@ FVector FCoreAthenaBotController::WayAhead(float Now, const FVector& Location) c
  bool FCoreAthenaBotController::FreeItself(float Now, const wchar_t* Why)
  {
  #if WITH_SERVER_CODE
@@ -2436,7 +2503,7 @@ index 4167bd3..00b8741 100644
      {
          return true;
      }
-@@ -9161,7 +10790,8 @@ bool FCoreAthenaBotController::FreeItself(float Now, const wchar_t* Why)
+@@ -9161,7 +10851,8 @@ bool FCoreAthenaBotController::FreeItself(float Now, const wchar_t* Why)
          UE_LOG(LogAthenaBots, Log, TEXT("Battle Royale bots: %s is stuck (%s, %s) and builds %s"), *BotName, Why, bWallAhead ? L"a slope or a wall it can't get over" : L"where it is going is above it", BuildQueue.Reason);
          return true;
      }
@@ -2446,7 +2513,7 @@ index 4167bd3..00b8741 100644
  #else
      return false;
  #endif
-@@ -9303,11 +10933,43 @@ bool FCoreAthenaBotController::DefensiveBuilding(float Now, AFortPawn* Threat, c
+@@ -9303,11 +10994,43 @@ bool FCoreAthenaBotController::DefensiveBuilding(float Now, AFortPawn* Threat, c
          Template.BuildingType = ECoreOrientedConstructionBuildingType::RampForward;
          Kind = L"a ramp";
      }
@@ -2492,7 +2559,7 @@ index 4167bd3..00b8741 100644
      static int32_t Logged = 0;
      if (Logged++ < 40)
      {
-@@ -9386,7 +11048,7 @@ bool FCoreAthenaBotController::Bunker(float Now, AFortPawn* Threat, bool bUnknow
+@@ -9386,7 +11109,7 @@ bool FCoreAthenaBotController::Bunker(float Now, AFortPawn* Threat, bool bUnknow
      // Under fire it stays in the box a little after the last piece; healing, until the item is used (Heal holds it).
      if (bUnknownThreat)
      {
@@ -2501,7 +2568,7 @@ index 4167bd3..00b8741 100644
      }
      static int32_t Logged = 0;
      if (Logged++ < 12)
-@@ -9437,6 +11099,14 @@ bool FCoreAthenaBotController::StartBuildingQueue(float Now, const FVector& Towa
+@@ -9437,6 +11160,14 @@ bool FCoreAthenaBotController::StartBuildingQueue(float Now, const FVector& Towa
      const FVector Way = Direction2D(Location, Towards);
      Queue.Forward = FMath::Abs(Way.X) >= FMath::Abs(Way.Y) ? (Way.X >= 0.0f ? 0 : 2) : (Way.Y >= 0.0f ? 1 : 3);
      Queue.MaterialKind = Kind;
@@ -2516,7 +2583,7 @@ index 4167bd3..00b8741 100644
      Queue.InitialBuildDelay = InitialDelay;
      Queue.SamePieceBuildDelay = SameDelay;
      Queue.SamePieceBuildDelayRandomDeviation = SameDeviation;
-@@ -9554,6 +11224,7 @@ bool FCoreAthenaBotController::TickBuildingQueue(float Now)
+@@ -9554,6 +11285,7 @@ bool FCoreAthenaBotController::TickBuildingQueue(float Now)
              UE_LOG(LogAthenaBots, Log, TEXT("Battle Royale bots: %s leaves out a %s of %s (its place isn't clear or it can't pay)"), *BotName, PieceName(Descriptor.BuildingType), BuildQueue.Reason);
          }
      }
@@ -2524,7 +2591,7 @@ index 4167bd3..00b8741 100644
      if (NextBuildPiece >= BuildQueue.Descriptors.Num() || Materials[BuildQueue.MaterialKind] < BuildingPieceCostOf(BuildQueue.MaterialKind))
      {
          ClearBuildingQueue();
-@@ -9818,6 +11489,16 @@ bool FCoreAthenaBotController::BuildPiece(const FCoreAthenaBotBuildDescriptor& D
+@@ -9818,6 +11550,16 @@ bool FCoreAthenaBotController::BuildPiece(const FCoreAthenaBotBuildDescriptor& D
      UE_LOG(LogAthenaBots, Log, TEXT("Battle Royale bots (#701): %s (team %d) placed %s: %s"), *BotName, PlayerState ? static_cast<int32_t>(static_cast<uint8_t>(PlayerState->TeamIndex)) : -1,
          *NameOf(reinterpret_cast<UObject*>(Building)), *Building->DescribeTeamsForEditDiagnostic());
      UAthenaNavSystem::AddDirtyArea(Building);
@@ -2541,7 +2608,7 @@ index 4167bd3..00b8741 100644
      Materials[Kind] -= BuildingPieceCostOf(Kind);
      SyncSpectatorInventory();
      ++PiecesBuilt;
-@@ -9851,11 +11532,9 @@ bool FCoreAthenaBotController::Harvest(float Now)
+@@ -9851,11 +11593,9 @@ bool FCoreAthenaBotController::Harvest(float Now)
          StopHarvesting();
          Target = nullptr;
      }
@@ -2555,7 +2622,7 @@ index 4167bd3..00b8741 100644
      {
          if (Target)
          {
-@@ -9872,7 +11551,7 @@ bool FCoreAthenaBotController::Harvest(float Now)
+@@ -9872,7 +11612,7 @@ bool FCoreAthenaBotController::Harvest(float Now)
              return false;
          }
          NextHarvestSearch = Now + 3.0f;
@@ -2564,7 +2631,7 @@ index 4167bd3..00b8741 100644
          float Best = 1e9f;
          const FVector Start(Location.X, Location.Y, Location.Z + 20.0f);
          for (int32_t Step = 0; Step < 8; ++Step)
-@@ -9889,9 +11568,18 @@ bool FCoreAthenaBotController::Harvest(float Now)
+@@ -9889,9 +11629,18 @@ bool FCoreAthenaBotController::Harvest(float Now)
              const float Distance = Dist2D(Hit, Location);
              const uint8_t Resource = Building ? static_cast<uint8_t>(Building->ResourceType) : 0;
              const bool bHarvestable = Building && (Resource == EFortResourceType::GetWood() || Resource == EFortResourceType::GetStone() || Resource == EFortResourceType::GetMetal());
@@ -2585,7 +2652,7 @@ index 4167bd3..00b8741 100644
                  Target = Building;
                  HarvestPoint = Hit;
              }
-@@ -10767,7 +12455,7 @@ void FCoreAthenaBotController::TryToUnstuck(float Now)
+@@ -10767,7 +12516,7 @@ void FCoreAthenaBotController::TryToUnstuck(float Now)
      // 21.40's UFortAthenaAIBotEvaluator_Movement::TryToUnstuck: a bot that wants to move and hasn't, jumps; still stuck,
      // it gives up on its goal and goes somewhere else.
      AFortPlayerPawnAthena* Pawn = GetPawn();
@@ -2594,7 +2661,7 @@ index 4167bd3..00b8741 100644
      {
          return;
      }
-@@ -10907,7 +12595,7 @@ void FCoreAthenaBotController::TryToUnstuck(float Now)
+@@ -10907,7 +12656,7 @@ void FCoreAthenaBotController::TryToUnstuck(float Now)
      if (bMoving && Dist2D(Location, LastStuckCheckLocation) < 60.0f)
      {
          ++StuckChecks;
@@ -2603,7 +2670,7 @@ index 4167bd3..00b8741 100644
          {
              static_cast<ACharacter*>(reinterpret_cast<APawn*>(Pawn))->Jump();
              ++Jumps;
-@@ -11253,8 +12941,10 @@ bool FCoreAthenaBotController::Heal(float Now)
+@@ -11253,8 +13002,10 @@ bool FCoreAthenaBotController::Heal(float Now)
      const float MaxShield = FMath::Max(Pawn->GetMaxShield(), 1.0f);
      UFortItemDefinition* Best = nullptr;
      float BestScore = 0.0f;
@@ -2614,7 +2681,7 @@ index 4167bd3..00b8741 100644
          UFortItemDefinition* const Definition = Held.Key;
          const FCoreAthenaBotConsumable* Info = Held.Value > 0 ? GetConsumableInfo(Definition) : nullptr;
          if (!Info)
-@@ -11264,6 +12954,12 @@ bool FCoreAthenaBotController::Heal(float Now)
+@@ -11264,6 +13015,12 @@ bool FCoreAthenaBotController::Heal(float Now)
          const float HealthGain = FMath::Min(Info->Health, FMath::Max(FMath::Min(Info->HealthCap, MaxHealth) - Health, 0.0f));
          const float ShieldGain = FMath::Min(Info->Shield, FMath::Max(FMath::Min(Info->ShieldCap, MaxShield) - Shield, 0.0f));
          const float Worth = Info->Health + Info->Shield;
@@ -2627,7 +2694,7 @@ index 4167bd3..00b8741 100644
          if (Info->HealthItemsEntries || Info->ShieldItemsEntries)
          {
              const bool bForHealth = HealthGain > 0.0f && Health < HealingItemsUseThreshold(Info->HealthItemsEntries, AIBotSkills.HealthItemsUseThresholds);
-@@ -11288,6 +12984,22 @@ bool FCoreAthenaBotController::Heal(float Now)
+@@ -11288,6 +13045,22 @@ bool FCoreAthenaBotController::Heal(float Now)
      {
          return false;
      }
@@ -2650,7 +2717,7 @@ index 4167bd3..00b8741 100644
      StopFiring();
      StopMoving();
      CancelReload();
-@@ -11393,7 +13105,7 @@ bool FCoreAthenaBotController::LootHealing(float Now)
+@@ -11393,7 +13166,7 @@ bool FCoreAthenaBotController::LootHealing(float Now)
          for (const FCoreAthenaBotLoot& Entry : Manager->GetLoot())
          {
              AFortPickup* Pickup = Entry.Pickup.Get();

@@ -10,7 +10,7 @@ Run `python3 prepare-bots.py` from the repository root. Applying it again checks
 
 ## Close-range encounters
 
-When bot fights are enabled, a standing enemy with a usable weapon or recent shots can enter target selection regardless of fear. The radius is 10 m within 40 m of a human, tapering to 6 m farther away. A shot within 8 m cues a turn. A rival alongside the bot within 6 m has a wider visibility cone. Both still require line of sight. A bot that just took a hit from a visible player can switch to a rival closer than 65% of the player's distance.
+When bot fights are enabled, a standing enemy with a usable weapon or recent shots can enter target selection regardless of fear. The radius is 10 m within 40 m of a human, tapering to 6 m at 140 m and 2.3 m at 180 m before the final ten bots. A shot within 8 m cues a turn. A rival alongside the bot within 6 m has a wider visibility cone. Both still require line of sight. A bot that just took a hit from a visible player can switch to a rival closer than 65% of the player's distance.
 
 Fearful bots try to give ground while aiming, checking for a wall, a drop or a teammate's exclusion zone behind them. This is a movement preference. Storm movement, stairs and weapon availability can take priority.
 
@@ -35,3 +35,7 @@ The shuffle reserves one slot in five for themed names while available. Run `./b
 ## Editing an exit
 
 Bots check whether the next stretch of their path crosses a recent wall they built. With a clear landing, they can edit an arch before getting stuck or convert a window into an exit. They remember the opening and steer through its center while the navigation mesh updates. A nearby threat can delay the edit unless the storm forces movement. If traversal fails, normal recovery resumes after 2.25 seconds. Run `./bot-build/test-arch` to check crossing, combat and alignment decisions.
+
+## Distant bot fights
+
+When both opponents are bots away from human teams, short bursts are followed by pauses. The delay scales from zero at 90 m to 1.8–3.4 seconds at 180 m, measured from the closer combatant to the nearest living human. Shotguns and slow weapons pause after one round. The extra delay clears on switching to a player or entering nearby combat. The last ten bots fight at ordinary speed. Distance approximates what players can see. The code does not test the camera view.

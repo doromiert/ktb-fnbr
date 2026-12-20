@@ -25,7 +25,33 @@ static_assert(ThreatCost(2500,2000,true,true,true,false)>ThreatCost(2000,2000,fa
 static_assert(BotAggression(500,2100,10,false,false)<.96f);
 static_assert(CloseRival(500,2100,10,false,true,false));
 static_assert(CloseRival(950,2100,10,false,true,false));
-static_assert(CloseRival(600,18000,10,false,true,false));
+static_assert(!CloseRival(600,18000,10,false,true,false));
+static_assert(CloseRival(230,18000,10,false,true,false));
+static_assert(CloseRival(600,18000,10,false,true,false,true));
+static_assert(DistantFight(-1,false)==0 && DistantFight(9000,false)==0);
+static_assert(DistantFight(13500,false)==.5f && DistantFight(30000,false)==1);
+static_assert(DistantFight(30000,true)==0);
+constexpr bool pace() {
+ FExchangePace p;
+ p.Fired(0,1,.6f,false);
+ if(p.Waiting(.1f,1)) return false;
+ p.Fired(.1f,1,.6f,false);
+ if(!p.Waiting(2,1) || p.Waiting(2,0) || p.Waiting(3,1)) return false;
+ p.Fired(4,1,0,true);
+ return p.Waiting(5,1) && !p.Waiting(6,1);
+}
+static_assert(pace());
+constexpr int rounds(float Remote) {
+ FExchangePace p;
+ int Shots=0;
+ for(int i=0;i<100;i++){
+   float t=i*.1f;
+   if(!p.Waiting(t,Remote)){ p.Fired(t,Remote,.5f,false); ++Shots; }
+ }
+ return Shots;
+}
+static_assert(rounds(0)==100 && rounds(.5f)<rounds(0) && rounds(1)<rounds(.5f));
+static_assert(rounds(1)>=6 && rounds(1)<=10);
 static_assert(!CloseRival(950,18000,10,false,true,false));
 static_assert(CloseRival(500,2100,10,false,false,true));
 static_assert(!CloseRival(500,2100,10,false,false,false));
