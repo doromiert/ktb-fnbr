@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+{ sed -n '/^static constexpr float BotFear(/,/^struct FBotExchange/p' src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp | sed '$d'
+cat <<'EOF'
+static_assert(BotFear(.1f,100,0,20,1)<BotFear(.9f,100,0,20,1));
+static_assert(BotFear(.3f,50,0,20,1)>BotFear(.3f,100,0,20,1));
+static_assert(BotFear(.3f,100,0,1,1)>BotFear(.3f,100,0,9,1));
+static_assert(BotFear(.3f,100,100,10,2)<BotFear(.3f,100,0,10,1));
+static_assert(BotAggression(2500,0,10,false)>0.55f);
+static_assert(BotAggression(2500,8000,10,false)>0.33f);
+static_assert(BotAggression(2500,15000,10,false)<0.06f);
+static_assert(BotAggression(2500,30000,10,false)<0.03f);
+static_assert(BotAggression(2500,30000,10,false)>0.015f);
+static_assert(BotAggression(2500,-1,10,false)>0.10f);
+static_assert(BotAggression(0,0,0,true,true)==0);
+static_assert(BotAggression(1000,0,10,false)>BotAggression(8000,0,10,false));
+static_assert(BotAggression(2500,2000,10,false,true)>0.80f);
+static_assert(BotAggression(2500,2000,10,false,true)>BotAggression(2500,2000,10,false));
+static_assert(ThreatCost(2500,2000,true,true,false,false)<ThreatCost(2000,2000,false,false,false,true));
+static_assert(ThreatCost(1000,1000,true,false,false,false)<ThreatCost(1000,1000,false,false,false,false));
+static_assert(ThreatCost(3000,1000,true,true,false,false)>ThreatCost(500,500,false,false,false,false));
+static_assert(ThreatCost(2500,2000,true,true,true,false)>ThreatCost(2000,2000,false,false,false,false));
+// Salty Springs: afraid rivals ~5 m apart and the human 21 m away.
+static_assert(BotAggression(500,2100,10,false,false)<.96f);
+static_assert(CloseRival(500,2100,10,false,true,false));
+static_assert(CloseRival(950,2100,10,false,true,false));
+static_assert(CloseRival(600,18000,10,false,true,false));
+static_assert(!CloseRival(950,18000,10,false,true,false));
+static_assert(CloseRival(500,2100,10,false,false,true));
+static_assert(!CloseRival(500,2100,10,false,false,false));
+static_assert(!CloseRival(500,2100,10,true,true,true));
+static_assert(!CloseRival(500,2100,0,false,true,true));
+static_assert(!CloseRival(1001,2100,10,false,true,true));
+static_assert(ThreatCost(500,2100,true,false,false,false)<ThreatCost(2100,2100,false,true,false,true));
+static_assert(BreakDamageFocus(500,2100));
+static_assert(!BreakDamageFocus(500,600));
+static_assert(RivalSpacing(.2f,200)==200);
+static_assert(RivalSpacing(.96f,200)>900);
+static_assert(RivalSpacing(1,600)>990 && RivalSpacing(1,600)<=1000);
+constexpr bool monotone() {
+ for(int r=1;r<300000;r+=50)
+  if(BotAggression(2000,r,10,false)>BotAggression(2000,r-1,10,false)) return false;
+ return true;
+}
+static_assert(monotone());
+EOF
+} | "${CXX:-clang++}" -x c++ -std=c++23 -fsyntax-only -
