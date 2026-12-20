@@ -31,3 +31,7 @@ Run `./bot-build/test-instinct` after preparing sources to check the decision ru
 The match shuffle mixes AI references and jokes into the usual tags. The server still skips names in use or reported as taken by the backend. To add private names, create `KtbLocalNames.inc` beside `CoreAthenaBotManager.cpp` in the prepared source tree. Put comma-separated wide string literals in it, such as `L"Loot Goblin", L"One More Game",`. Recompile the manager after editing the list. Names appear in matches and are embedded in your local server DLL.
 
 The shuffle reserves one slot in five for themed names while available. Run `./bot-build/test-names` with Clang to check the order and uniqueness of name indices.
+
+## Editing an exit
+
+Bots check whether the next stretch of their path crosses a recent wall they built. With a clear landing, they can edit an arch before getting stuck or convert a window into an exit. They remember the opening and steer through its center while the navigation mesh updates. A nearby threat can delay the edit unless the storm forces movement. If traversal fails, normal recovery resumes after 2.25 seconds. Run `./bot-build/test-arch` to check crossing, combat and alignment decisions.

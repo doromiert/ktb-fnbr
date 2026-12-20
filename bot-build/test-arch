@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+{
+sed -n '/^static constexpr bool ThroughPanel(/,/^}/p; /^static constexpr bool ExitNeeded(/,/^}/p; /^static constexpr bool AlignForArch(/,/^}/p' "$f"
+cat <<'CPP'
+static_assert(ThroughPanel(170,170,-200,-100,245));
+static_assert(ThroughPanel(-250,0,100,0,245));
+static_assert(!ThroughPanel(-250,0,-100,0,245));
+static_assert(!ThroughPanel(100,250,-100,280,245));
+static_assert(!ThroughPanel(0,0,0,0,245));
+static_assert(ExitNeeded(false,false,false,false,200,true,false));
+static_assert(!ExitNeeded(false,false,false,false,400,true,false));
+static_assert(ExitNeeded(true,false,false,false,400,false,true));
+static_assert(!ExitNeeded(true,false,false,true,250,true,true));
+static_assert(!ExitNeeded(true,false,true,false,250,true,true));
+static_assert(ExitNeeded(true,true,true,true,250,true,true));
+static_assert(AlignForArch(-120,200) && AlignForArch(-120,-200));
+static_assert(!AlignForArch(-120,25) && !AlignForArch(75,150));
+CPP
+} | "${CXX:-clang++}" -x c++ -std=c++23 -fsyntax-only -
