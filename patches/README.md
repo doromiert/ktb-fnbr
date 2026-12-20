@@ -39,3 +39,7 @@ Bots check whether the next stretch of their path crosses a recent wall they bui
 ## Distant bot fights
 
 When both opponents are bots away from human teams, short bursts are followed by pauses. The delay scales from zero at 90 m to 1.8–3.4 seconds at 180 m, measured from the closer combatant to the nearest living human. Shotguns and slow weapons pause after one round. The extra delay clears on switching to a player or entering nearby combat. The last ten bots fight at ordinary speed. Distance approximates what players can see. The code does not test the camera view.
+
+## Storm progression
+
+The aggression threshold for starting bot fights and investigating gunfire begins at 0.55×. Each completed circle adds 0.15×, up to 1.60× after seven circles. Holding and shrinking count together. With ten or fewer bots alive, the multiplier stays at or above 1.00×. The bot fight setting still controls the base threshold. Retaliation, immediate close threats, weapon damage and aim retain their existing rules.

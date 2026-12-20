@@ -70,5 +70,24 @@ constexpr bool monotone() {
  return true;
 }
 static_assert(monotone());
+static_assert(StormAggression(-1,false)==.55f && StormAggression(1,false)==.55f);
+static_assert(StormAggression(2,false)==.70f && StormAggression(3,false)==.85f);
+static_assert(StormAggression(4,false)==1.f && StormAggression(8,false)==1.6f);
+static_assert(StormAggression(10,false)==1.6f && StormAggression(1,true)==1.f);
+static_assert(StormAggression(6,true)==1.30f);
+constexpr bool phaseProgression() {
+ for(int phase=1;phase<=10;++phase){
+  float scale=StormAggression(phase,false);
+  if(BotAggression(500,1000,0,false,true,scale)!=0) return false;
+  for(int shot=0;shot<2;++shot){
+   float before=BotAggression(2500,18000,10,false,shot,StormAggression(phase-1,false));
+   float after=BotAggression(2500,18000,10,false,shot,scale);
+   if(after<before || (phase>1 && phase<=8 && after==before)) return false;
+   if(BotAggression(0,0,100,true,shot,scale)>1.f) return false;
+  }
+ }
+ return true;
+}
+static_assert(phaseProgression());
 EOF
 } | "${CXX:-clang++}" -x c++ -std=c++23 -fsyntax-only -
