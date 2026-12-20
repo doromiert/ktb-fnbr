@@ -3,8 +3,13 @@ set -eu
 cd "$(dirname "$0")"
 f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
 {
-sed -n '/^static constexpr float OpeningCost(/,/^struct FBotExchange/p' "$f" | sed '$d'
+sed -n '/^static constexpr float RoomSweep(/,/^struct FBotExchange/p' "$f" | sed '$d'
 cat <<'CPP'
+// A route-favored chest outside the scan must never mask one the bot can reach now.
+static_assert(ContainerCost(2090,500,true,true,2100,.34f)<ContainerCost(2600,0,true,true,2100,2.95f));
+static_assert(ContainerCost(900,100,true,true,1100,1)<ContainerCost(100,0,false,true,1100,1));
+static_assert(ContainerCost(900,100,true,true,1100,1)<ContainerCost(50,350,true,true,1100,1));
+static_assert(RoomSweep(false)<RoomSweep(true) && RoomSweep(true)<LocalSearchRadius(true,0));
 static_assert(GuessSeconds(0)==0 && GuessSeconds(-1)==0);
 static_assert(GuessSeconds(.25f)>.2f && GuessSeconds(.25f)<.25f);
 static_assert(GuessSeconds(4)==GuessSeconds(.8f));
