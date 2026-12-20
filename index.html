@@ -1,0 +1,54 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Chapter 1 · Build manager</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c101b;color:#f5f7ff;font:clamp(17px,1.08vw,28px)/1.5 system-ui,sans-serif;color-scheme:dark}main{max-width:72em;margin:auto;padding:2.4em 4vw}header,.row,.line,nav{display:flex;align-items:center;gap:1em;flex-wrap:wrap}header{justify-content:space-between}b{font-weight:750}h1{font-size:2.6em;letter-spacing:-.05em;line-height:1.1;margin:.3em 0}h2{font-size:1.45em;margin:0}small,.muted{color:#a7b3cd;font-size:.86em}button,a{font:inherit;cursor:pointer}button{border:none;border-radius:.52em;background:#25314b;color:#edf2ff;font-weight:650;padding:.62em 1em;font-size:.88em}button:hover,button:focus-visible{filter:brightness(1.25);outline:2px solid #86ceff}button:disabled{opacity:.55;cursor:wait}.primary,.current{background:#77ddfc;color:#081827}.danger{color:#ffabb2;background:#3e2331}nav{gap:.42em;margin:1.9em 0 1.4em}nav button{flex:1;padding:.8em .6em}a{color:#96ddff;text-decoration:none}a:hover{text-decoration:underline}.row{padding:1em 1.25em;background:#151d2e;border:1px solid #27334c;border-radius:.8em;margin:.55em 0}.push{margin-left:auto}.tag{color:#76dcff;letter-spacing:.14em;font-size:.76em;font-weight:800}.title{min-width:8em}.ready{color:#77f1bb}.track{flex-basis:100%}progress{width:100%;height:.55em;accent-color:#77ddfc}.bad{color:#ffb5a8}#status{position:sticky;top:.5em;z-index:2;background:#22324e;border-radius:.6em;padding:.8em 1em;margin:.8em 0}#status:empty{display:none}footer{margin-top:1.4em}#library{margin-top:1em}.disc{border:1px solid #344057;border-radius:1em;padding:.7em 1.2em}@media(max-width:760px){.row{gap:.65em}nav button{flex-basis:16%}.title{min-width:5em}h1{font-size:2em}}
+</style>
+<main><header><div><div class=tag>FORTNITE &nbsp; / &nbsp; CHAPTER 1</div><h1>Build manager</h1></div><div id=disk class=disc>Checking storage…</div></header>
+<p class=muted>Community uploads from Internet Archive. Checksums verify the download against the upload. Epic hasn’t authenticated these copies. Downloads never launch automatically.</p>
+<a href="http://127.0.0.1:18742/" target="_blank" rel="noreferrer">Match controls &amp; locker ↗</a>__GRAPHICS_PANEL__<nav id=nav aria-label=Seasons></nav><div id=status role=status></div>
+<div class=line><h2 id=heading></h2><small id=count></small><button class=push id=libraryBtn>Installed</button></div>
+<div id=library></div><footer class=muted>Core Launcher uses the folder shown beside an installed build. Deleting a build leaves your backend profiles and other versions intact.</footer></main>
+<script>
+const catalog=__CATALOG__, el=id=>document.getElementById(id),gb=n=>(n/1e9).toFixed(2)+' GB',season=s=>s===10?'X':s
+let samples={},rates={}
+let tab=1,states={},pending='',notice='',last='',busy=false
+function button(label,fn,cls=''){let b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=fn;return b}
+for(let s=1;s<=10;s++)el('nav').append(button('S'+season(s),()=>{tab=s;draw()}))
+el('libraryBtn').onclick=()=>{tab=tab?0:1;draw()}
+async function act(r,a){
+ if(a==='delete'&&!confirm('Permanently remove '+r.v+' (CL-'+r.id+') and its download data?'))return
+ pending=a==='delete'?'Deleting…':a==='cancel'?'Stopping…':'Starting download…';draw()
+ try{let res=await fetch('/'+a+'/'+r.id,{method:'POST',headers:{'X-Token':'__TOKEN__'}});if(res.status===403){location.reload();return}if(!res.ok)throw Error(res.status===409?'Another task is running.':'Refresh the manager and try again.');notice=''}catch(e){notice=e.message}
+ pending='';await poll()
+}
+function draw(){
+ let active=catalog.find(r=>states[r.id]?.phase)
+ el('status').textContent=pending||notice||(active?'Season '+season(active.s)+'  ·  '+active.v+'  ·  '+states[active.id].phase+'…':'')
+ let rows=catalog.filter(r=>tab?r.s===tab:states[r.id]?.installed||states[r.id]?.partial||states[r.id]?.phase)
+ const signature=JSON.stringify([tab,rows.map(r=>states[r.id]),!!active,pending])
+ if(last===signature)return;last=signature
+ Array.from(el('nav').children).forEach((b,i)=>b.className=i+1===tab?'current':'')
+ el('heading').textContent=tab?'Season '+season(tab):'Installed & partial'
+ el('libraryBtn').textContent=tab?'Installed & partial':'All seasons'
+ el('count').textContent=rows.length+' builds'
+ el('library').replaceChildren()
+ if(!rows.length)el('library').textContent='No local builds yet. Choose a season to download one.'
+ for(let r of rows){
+ let j=states[r.id]||{},d=document.createElement('div');d.className='row'
+ d.innerHTML='<div class=title><b>v'+r.v+'</b><br><small>CL-'+r.id+'</small></div><div><b>'+gb(r.size)+'</b><br><small><a target=_blank rel=noreferrer href="https://archive.org/details/fn-v'+r.s+'-archive">Archive ↗</a></small></div><div class=push></div>'
+ let add=(label,a,c)=>{let b=button(label,()=>act(r,a),c);b.disabled=!!pending||!!active&&a!=='cancel';d.append(b)}
+ if(j.phase){
+ if(j.phase!=='Deleting')add(j.stop?'Stopping…':'Cancel','cancel','')
+ let v=j.phase==='Verifying'?j.done:j.phase==='Downloading'?j.partial:null
+ let p=document.createElement('div');p.className='track';p.innerHTML=j.phase+(v===null?'…':' · '+gb(v)+' / '+gb(r.size))+(j.phase==='Downloading'?' · '+(rates[r.id]||'0')+' MB/s · '+(j.connections||1)+' segments':'')+'<progress max="'+r.size+'" '+(v===null?'':'value="'+v+'"')+'></progress>';d.append(p)
+ }else if(j.installed){
+ let path='C:\\Chapter1\\CL-'+r.id;let b=button('Copy folder',async()=>{try{await navigator.clipboard.writeText(path);b.textContent='Copied'}catch{prompt('Build folder',path)}});let link=document.createElement('a');link.textContent='Controls ↗';link.target='_blank';link.href='http://127.0.0.1:18742/#'+r.id;d.append(link,b);add('Delete','delete','danger');let t=document.createElement('small');t.className='track ready';t.textContent='Installed · '+path;d.append(t)
+ }else{
+ if(j.partial){let t=document.createElement('small');t.textContent=gb(j.partial)+' saved';d.append(t);add('Clear','delete','danger')}
+ add(j.partial?'Resume':'Download','download','primary')
+ }
+ if(j.error){let t=document.createElement('small');t.className='track bad';t.textContent=j.error;d.append(t)}
+ el('library').append(d)
+ }}
+async function poll(){try{let data=await (await fetch('/state')).json();states=data.state;for(let [id,j] of Object.entries(states)){if(j.phase!=='Downloading'){delete samples[id];delete rates[id];continue}let a=samples[id]??=[];a.push([performance.now(),j.partial]);if(a.length>10)a.shift();if(a.length>1)rates[id]=Math.max(0,(j.partial-a[0][1])/(performance.now()-a[0][0])/1000).toFixed(1)}el('disk').textContent=gb(data.free)+' free';if(notice==='Manager offline. Reconnecting…')notice=''}catch{notice='Manager offline. Reconnecting…'}draw()}
+draw();poll();setInterval(poll,750)
+</script></html>

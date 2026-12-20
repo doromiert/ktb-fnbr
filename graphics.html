@@ -1,0 +1,38 @@
+<details class="ktb"><summary>Graphics &amp; upscaling</summary>
+<style>
+.ktb{margin:1rem 0;padding:1rem 1.25rem;background:#182132;border:1px solid #35435c;border-radius:14px}
+.ktb summary{cursor:pointer;font-weight:650}.ktb form{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+.ktb label{display:grid;gap:.45rem}.ktb select{background:#0e1420;color:inherit;border:1px solid #586781;font:inherit;border-radius:8px;padding:.55rem}.ktb output{display:block;margin:.75rem 0}
+</style>
+<form id="gfx"><label>Display<select name="output"><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K UHD</option></select></label>
+<label>Filter<select name="mode"><option value="native">Native</option><option value="nis">NVIDIA NIS</option><option value="fsr">AMD FSR 1</option><option value="sgsr">Snapdragon GSR</option><option value="linear">Linear</option><option value="nearest">Nearest</option></select></label>
+<label>Render scale<select name="scale"><option>100</option><option>85</option><option>75</option><option>67</option><option>59</option><option>50</option></select></label>
+<label>Sharpness<input name="sharp" type="range" min="0" max="20"></label>
+<button type="button" id="rtx">RTX 2060 · 1080p</button><button type="submit">Save</button></form>
+<output id="size"></output><span id="feedback" role="status">Applies next time you open Core Launcher.</span>
+<script>
+(()=>{
+ const form=document.getElementById('gfx'), f=form.elements, msg=document.getElementById('feedback')
+ function show(){
+  const native=f.mode.value==='native'
+  f.scale.disabled=native
+  if(native) f.scale.value='100'
+  else if(f.scale.value==='100') f.scale.value='67'
+  f.sharp.disabled=!['nis','fsr','sgsr'].includes(f.mode.value)
+  const h=+f.output.value,w=h*16/9,s=f.scale.value==='67'?2/3:f.scale.value/100
+  document.getElementById('size').textContent=[w,h].map(n=>Math.round(n*s/2)*2).join(' × ')+' → '+w+' × '+h+(f.sharp.disabled?'':' · Sharpness '+f.sharp.value+'/20')
+ }
+ function set(p){for(const [k,v] of Object.entries(p)) f[k].value=v;show()}
+ set(__GRAPHICS__)
+ form.oninput=()=>{show();msg.textContent='Unsaved changes'}
+ document.getElementById('rtx').onclick=()=>{set({output:1080,mode:'nis',scale:85,sharp:10});msg.textContent='Preview · Save to use on the next launch.'}
+ form.onsubmit=async e=>{
+  e.preventDefault();msg.textContent='Saving…'
+  try{
+   const r=await fetch('/graphics',{method:'POST',headers:{'X-Token':'__TOKEN__','Content-Type':'application/json'},body:JSON.stringify({output:+f.output.value,scale:+f.scale.value,mode:f.mode.value,sharp:+f.sharp.value})})
+   if(!r.ok)throw Error()
+   msg.textContent='Saved for the next Core Launcher session.'
+  }catch{msg.textContent='Could not save. Refresh the manager and try again.'}
+ }
+})()
+</script></details>

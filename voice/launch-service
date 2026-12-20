@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+opts=(--setenv=DISPLAY="$DISPLAY")
+if [[ -n ${XAUTHORITY:-} ]]; then opts+=(--setenv=XAUTHORITY="$XAUTHORITY"); fi
+exec systemd-run --user --collect --unit="$1" --working-directory="$PWD" "${opts[@]}" \
+ -p MemoryMax=3G -p MemorySwapMax=256M -p CPUQuota=400% -p Nice=5 "$PWD/start"

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+echo 'Opening Core Launcher…'
+./start-controls
+if systemctl --user is-active --quiet fortnite-core-test || systemctl --user is-active --quiet fortnite-ch1-launcher; then
+ echo 'Core Launcher is already open.'
+else
+ systemd-run --user --unit=fortnite-ch1-launcher --collect --working-directory="$PWD" "$PWD/launcher"
+fi

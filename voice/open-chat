@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+exec systemd-run --user --collect --unit=fortnite-duo-chat --working-directory="$PWD" -p MemoryMax=512M --setenv=GDK_BACKEND=x11 --setenv=GSK_RENDERER=cairo --setenv=PYTHONPATH="${PYTHONPATH:-}" "$(command -v python3)" "$PWD/chat.py"

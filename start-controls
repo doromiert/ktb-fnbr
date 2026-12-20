@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+if ! systemctl --user is-active --quiet fortnite-ch1-backend && ! curl --max-time 1 -fs http://127.0.0.1:5595/core/api/status >/dev/null; then
+ systemd-run --user --unit=fortnite-ch1-backend --collect --working-directory="$PWD/Core-Backend" "$(command -v node)" src/main.js --data "$PWD/data"
+fi
+if ! systemctl --user is-active --quiet chapter1-controls; then
+ systemd-run --user --collect --unit=chapter1-controls --working-directory="$PWD" "$(command -v python3)" "$PWD/controls.py"
+fi

@@ -1,0 +1,118 @@
+# Kiedyś To Było · KTB FNBR
+
+Play Chapter 1 private matches solo or with friends. KTB adds a Linux build manager, graphics presets, match controls, a CoreV2 bot patch and an optional Linux voice teammate. The host runs the game server and backend. **Friends only need Core Launcher and the exact same Fortnite build.** Windows and Linux players can use the same host.
+
+This independent project has no affiliation with Epic Games. Supply your own game files. No Fortnite content, compiled DLLs, launcher, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
+
+| Goal | Start here |
+| --- | --- |
+| Join an existing game | [Windows](#windows) or [Linux](#linux), then [join](#join-a-host) |
+| Play alone | Set up your platform, then [host solo](#host-solo) |
+| Play together | One player [hosts](#host-for-friends), everyone else [joins](#join-a-host) |
+| Use custom bots | [Build the host patch](#build-the-host-patch) |
+| Change resolution or upscaling | [Graphics](#graphics) |
+
+## Windows
+
+1. On Windows 10 or 11 x64, download [CoreLauncher.exe](https://github.com/PongooDev/Core-Launcher/releases/latest) and run it from a writable folder.
+2. Choose a player name and the build folder containing both `Engine` and `FortniteGame`. For example, Season 3 v3.6 is CL-4019403. Compare changelists with your friend.
+3. For solo or hosting, select **Run my own backend**. To join, select **Connect to a friend's backend** and enter the host address. Press **Install**, then **Continue**.
+4. For a standard match, proceed to [host solo](#host-solo) or [join a host](#join-a-host). To use KTB bots, the host builds and selects the [patched DLLs](#build-the-host-patch) before starting a server.
+
+Only the optional patch and graphics tools require the KTB checkout on Windows. The Linux launch scripts, manager and voice service use Linux-specific dependencies.
+
+## Linux
+
+The original host uses Wayland, a systemd user session, Vulkan, Gamescope 3.17, Steam with Proton 11.0, Python 3.14 and Node.js 24. Install Git, Bash, Python 3.10+ with python-xlib, curl, xdg-utils, Gamescope, Xwayland and Proton. Hosts also need Node.js 22+ with npm. The optional manager uses 7-Zip (`7zz`) and Bubblewrap (`bwrap`) for extraction. On NixOS the launcher uses `steam-run` when available. Ensure these tools are on the PATH of your user services.
+
+```sh
+git clone https://github.com/doromiert/ktb-fnbr.git
+cd ktb-fnbr
+mkdir -p builds
+```
+
+Save [CoreLauncher.exe](https://github.com/PongooDev/Core-Launcher/releases/latest) in the repository root. Place a build under `builds/CL-4019403/` or substitute your own changelist. Keep the two game folders directly inside that directory.
+
+**Joining only?** Run `./launcher` directly and choose **Connect to a friend's backend**. Skip the backend install below. The first run creates a dedicated Proton prefix under `compat/` and maps the builds folder to `C:\Chapter1`. Select `C:\Chapter1\CL-4019403` in Core.
+
+**Solo or hosting?** Run the native backend to avoid installing the Windows Node runtime under Proton.
+
+```sh
+git clone https://github.com/PongooDev/Core-Backend.git
+git -C Core-Backend checkout --detach 35ae56ff1678f09694f69331e79a1022a8ee4547
+(cd Core-Backend && npm ci)
+node loot.mjs
+./start-controls
+curl -fsS http://127.0.0.1:5595/core/api/status
+./launcher
+```
+
+Allow the first startup to finish before checking status. In the first-run wizard you can connect to the running backend as a friend's backend at `127.0.0.1:5595` to skip downloading Windows Node. After setup, switch to your own backend under **Settings → Backend**, choose **Already running (started outside the launcher)**, set port **5595**, and save. This last step lets Core host local servers. For later host launches use `./open-core`.
+
+If Steam lives elsewhere, set `STEAM_COMPAT_CLIENT_INSTALL_PATH` to the directory containing `steamapps` and `KTB_PROTON` to the full path of the Proton executable before running `./launcher` directly. **Ctrl+Tab** switches between the game and Core within Gamescope.
+
+### Linux manager and controls
+
+* `./open-manager` opens [Build manager](http://127.0.0.1:18741/). The catalog references community uploads. Only use sources you trust and are entitled to use. Archive hashes check transfer integrity, not authenticity. Downloads use up to eight segments. Cancel retains the partial download. Close game and server before deleting a managed build. Deletion removes the entire managed folder.
+* `./open-controls` opens [Match controls](http://127.0.0.1:18742/). Pick the correct build and refresh after signing in. Locker changes affect only local profiles. Event, loot and time controls depend on the build, permissions and match phase. Regenerate loot lists with `node loot.mjs` after catalog changes.
+* These wrappers start host services. Keep both web tools on loopback. Logs are available with `journalctl --user -u fortnite-ch1-backend -u fortnite-ch1-launcher -n 100`. After exiting Core, stop local services with `systemctl --user stop chapter1-manager chapter1-controls fortnite-ch1-backend`. Units that were never started may be absent.
+
+## Host solo
+
+1. Keep remote access off. Under **Servers**, enable a single Battle Royale server for the selected build. Wait for **Server ready**. Initial server assets may take time to download.
+2. In Core's local **Admin panel**, configure Battle Royale bots and difficulty if desired. Set the player AI count above zero for opponents. Team fill is a separate setting.
+3. Press **Play**, choose Battle Royale, select Solos and ready up. For the optional [voice teammate](voice/README.md), use a patched host and Duos with Fill. Voice is off by default. It can send transcripts and game state to Codex and consume your allowance.
+
+## Host for friends
+
+Start with the solo instructions. In **Admin panel → Friends**, turn on remote access for the session. Leave remote administration off. For a LAN game, give friends the host's LAN IP. For direct internet access, the host needs a reachable public address and inbound firewall and router rules. Restrict access to your friends where possible.
+
+| Transport | First server | Purpose |
+| --- | --- | --- |
+| TCP | 5595 | Backend and party traffic |
+| UDP | 7777 | Match |
+| UDP | 15000 | Beacon |
+
+Use the actual ports shown on **Friends** or **Servers**. Each additional server typically increments both UDP ports by one. Forward the same external and internal port to the host. Never forward the manager or controls. Carrier-grade NAT prevents normal inbound IPv4 forwarding. A relay must carry TCP and UDP and route the advertised match address. An HTTP-only tunnel cannot carry the whole game.
+
+When done, turn remote access off, remove the temporary router and firewall rules, stop any relay and shut down the servers. See [Core's multiplayer guide](https://github.com/PongooDev/Core-Launcher/tree/812c663b64b726ea4022c229d2423ea824476712#play-with-friends).
+
+## Join a host
+
+On either platform, use **Settings → Backend → A friend's backend**. Enter the host's address with port if nonstandard, choose **Test connection**, **Save to list**, then **Save**. Use a distinct player name. Press **Play**. Form a party, select the same playlist and ready up. For two humans, choose Duos without bot Fill. If the lobby works but joining times out, check both UDP ports, the advertised game address and matching build numbers.
+
+## Build the host patch
+
+The [patch](patches/README.md) changes bot movement, fear, aim, building, combat pacing, looting and Duos orders. It targets [CoreV2 1996ab2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394). Only the host needs it. Keep a stock DLL folder for rollback.
+
+**Windows** — Install Git, Python 3, Visual Studio 2022 with Desktop development with C++, MSVC v143 and the Windows 10 SDK. In PowerShell from the checkout run:
+
+```powershell
+py -3 prepare-bots.py
+Start-Process .\bot-build\src\Core.sln
+```
+
+Build **Release | x64**. Select `bot-build\src\x64\Release` as the local DLL folder in Core's Advanced settings. It should contain `Core.dll`, `CoreClient.dll` and `CoreRedirect.dll`.
+
+**Linux** — Use the same Windows output under Proton, or cross-compile the server with Clang and lld-link (original host used LLVM 21.1.8). Supply a licensed x64 MSVC/Windows SDK tree in xwin splat layout under `bot-build/sdk`, with `crt/include`, `crt/lib/x86_64`, `sdk/include/{ucrt,shared,um,winrt}` and `sdk/lib/{um,ucrt}/x86_64`.
+
+```sh
+python3 prepare-bots.py
+(cd bot-build && KTB_JOBS=4 python3 build.py)
+mkdir -p compat/pfx/drive_c/KTB
+cp bot-build/Core.dll compat/pfx/drive_c/KTB/
+```
+
+Copy matching CoreClient.dll and CoreRedirect.dll from your Core installation into that same KTB directory. Select `C:\KTB` as the local DLL folder. Restart the game server after changing folders. To roll back, reselect the managed release in Core.
+
+## Graphics
+
+**Linux** — In Build manager open **Graphics & upscaling**, choose the output resolution of your display and select Native, NIS, FSR 1, linear, nearest or SGSR. Save and relaunch Core. The RTX 2060 shortcut selects NIS at 1632 × 918 for 1080p output. For 4K output from 2560 × 1440, choose 4K UHD, FSR 1 and 67%. The profile stays in `graphics.local.json`.
+
+**Windows** — Close Fortnite and run `Graphics.cmd` with Python 3 installed. The tool changes Unreal's 3D resolution percentage in the shared Windows Fortnite user settings and saves the original as `GameUserSettings.ktb-backup.ini`. For driver scaling, enable [NVIDIA Image Scaling](https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-us/mergedProjects/nv3d/Manage_3D_Settings_%28Reference%29.htm), keep the in-game scale at 100% and choose a lower supported fullscreen resolution. The script does not change NVIDIA settings or add DLSS.
+
+## Verification and scope
+
+The patch was reapplied to a fresh checkout and all four modified files matched the development tree. Linux fixture tests covered the manager, controls, graphics, voice gating and tactical decisions. Windows setup and cross-platform play still need live testing. The Linux scripts were adapted from a working ZenOS installation. A clean installation on every distribution has not been tested.
+
+The CoreV2 changes include upstream context and are provided under [GPLv3](patches/LICENSE). Credits go to the [CoreV2](https://github.com/PongooDev/CoreV2), [Core-Launcher](https://github.com/PongooDev/Core-Launcher) and [Core-Backend](https://github.com/PongooDev/Core-Backend) contributors.

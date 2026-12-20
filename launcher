@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+echo "Starting Core Launcher with Proton…"
+profile=$(python3 graphics.py)
+read -r -a graphics <<< "$profile"
+python3 restore-display.py
+if [[ -z ${STEAM_COMPAT_CLIENT_INSTALL_PATH:-} ]]; then
+ for dir in "$HOME/.private/Packages/Steam" "$HOME/.local/share/Steam" "$HOME/.steam/steam"; do
+  if [[ -d "$dir/steamapps/common" ]]; then export STEAM_COMPAT_CLIENT_INSTALL_PATH="$dir"; break; fi
+ done
+fi
+: "${STEAM_COMPAT_CLIENT_INSTALL_PATH:?Set STEAM_COMPAT_CLIENT_INSTALL_PATH to your Steam directory}"
+export KTB_PROTON="${KTB_PROTON:-$STEAM_COMPAT_CLIENT_INSTALL_PATH/steamapps/common/Proton 11.0/proton}"
+[[ -x "$KTB_PROTON" && -f CoreLauncher.exe ]] || { echo "Missing Proton or CoreLauncher.exe" >&2; exit 1; }
+export STEAM_COMPAT_DATA_PATH="$PWD/compat"
+mkdir -p "$STEAM_COMPAT_DATA_PATH" builds
+export DISABLE_GAMESCOPE_WSI=1
+exec gamescope --backend wayland "${graphics[@]}" -f -- "$PWD/game-session"

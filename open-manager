@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+echo 'Opening Chapter 1 build manager…'
+./start-controls
+if ! systemctl --user is-active --quiet chapter1-manager; then
+ systemd-run --user --collect --unit=chapter1-manager --working-directory="$PWD" "$(command -v python3)" "$PWD/manager.py"
+fi
+for i in {1..50}; do
+ if curl -fs http://127.0.0.1:18741/state >/dev/null; then exec xdg-open http://127.0.0.1:18741; fi
+ sleep .05
+done
+echo 'Could not start manager. Check journalctl --user -u chapter1-manager.'
+./start-controls
+exit 1

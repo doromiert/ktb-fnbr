@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -eu
+./hotkey &
+switcher=$!
+voice="fortnite-duo-voice-$$"
+[[ ${KTB_VOICE:-0} != 1 ]] || ./voice/launch-service "$voice" || echo 'Duos voice unavailable' >&2
+trap 'kill "$switcher" 2>/dev/null || true; systemctl --user stop "$voice" 2>/dev/null || true' EXIT
+runner=()
+if command -v steam-run >/dev/null; then runner=(steam-run); fi
+"${runner[@]}" env HOME="$PWD/builds" bash "$PWD/launch-in-steam"

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+echo 'Opening match controls…'
+./start-controls
+for i in {1..50}; do
+ if curl -fs http://127.0.0.1:18742/ >/dev/null && curl -fs http://127.0.0.1:5595/core/api/status >/dev/null; then exec xdg-open http://127.0.0.1:18742/; fi
+ sleep .08
+done
+exec xdg-open http://127.0.0.1:18742/
