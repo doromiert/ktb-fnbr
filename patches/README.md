@@ -15,3 +15,19 @@ When bot fights are enabled, a standing enemy with a usable weapon or recent sho
 Fearful bots try to give ground while aiming, checking for a wall, a drop or a teammate's exclusion zone behind them. This is a movement preference. Storm movement, stairs and weapon availability can take priority.
 
 After running `python3 prepare-bots.py`, use `./bot-build/test-fear` with Clang and Bash to check the decision rules. The Salty Springs case models a rival 5 m away and a human 21 m away. It does not simulate full matches or sight traces.
+
+## Perception and tactics
+
+Bots estimate movement from the last two sightings. Prediction slows to a stop within 0.8 seconds and includes a small sideways error. Search time varies, capped at 7.5 seconds. Doubling back after breaking sight can fool a pursuer. Longer-range hunts steer toward an approximate area for up to nine seconds.
+
+Bots compare up to three candidates with sight traces. Within 35 m, low health makes a target more attractive. Bots can also notice another bot healing, reloading or firing at someone else. Bolder bots close distance during an opening. Some stop short of a sound and watch the approach. Running players and bots make footstep cues. Building, healing and chest cues come from bot actions. These are server-side approximations of noise, independent of voice chat.
+
+During a fight, bots occasionally test up to four nearby positions for reachable cover with ground support and a clear side peek. After taking damage, a cautious bot may break contact, wait for the healing cooldown, use a consumable and reappear at the edge. Skilled builders can try a second ramp or a recovery box. A bot can briefly open and reset its own window, or attempt normal wall placement after a nearby enemy wall breaks. Materials and placement rules still apply.
+
+Run `./bot-build/test-instinct` after preparing sources to check the decision rules with Clang. A match is required to assess navigation, timing, building placement and actual combat balance.
+
+## Bot names
+
+The match shuffle mixes AI references and jokes into the usual tags. The server still skips names in use or reported as taken by the backend. To add private names, create `KtbLocalNames.inc` beside `CoreAthenaBotManager.cpp` in the prepared source tree. Put comma-separated wide string literals in it, such as `L"Loot Goblin", L"One More Game",`. Recompile the manager after editing the list. Names appear in matches and are embedded in your local server DLL.
+
+The shuffle reserves one slot in five for themed names while available. Run `./bot-build/test-names` with Clang to check the order and uniqueness of name indices.

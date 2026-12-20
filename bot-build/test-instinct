@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+{
+sed -n '/^static constexpr float OpeningCost(/,/^struct FBotExchange/p' "$f" | sed '$d'
+cat <<'CPP'
+static_assert(GuessSeconds(0)==0 && GuessSeconds(-1)==0);
+static_assert(GuessSeconds(.25f)>.2f && GuessSeconds(.25f)<.25f);
+static_assert(GuessSeconds(4)==GuessSeconds(.8f));
+static_assert(GuessSeconds(5)*600.f==240.f);
+static_assert(OpeningCost(1000,false,false,false,.3f)==1000);
+static_assert(OpeningCost(1100,true,false,false,.3f)<1000);
+static_assert(OpeningCost(1100,false,false,true,.3f)<1000);
+static_assert(OpeningCost(1100,false,true,false,.3f)<1000);
+static_assert(OpeningCost(3000,true,true,true,0)>1000);
+static_assert(OpeningCost(1200,true,true,true,0)<OpeningCost(1200,true,true,true,1));
+static_assert(!LosingFight(50,0,1) && LosingFight(50,1,1) && !LosingFight(50,1,4));
+static_assert(!TakeCover(300,true,true,1) && !TakeCover(5600,true,true,1));
+static_assert(TakeCover(500,true,false,0) && !TakeCover(500,false,false,1));
+static_assert(TakeCover(1200,false,true,0) && !TakeCover(1200,false,false,0));
+static_assert(NoiseRange(false,false,false,false)==0);
+static_assert(NoiseRange(true,false,false,false)>NoiseRange(false,true,false,false));
+static_assert(NoiseRange(false,true,false,false)>NoiseRange(false,false,false,true));
+static_assert(NoiseRange(false,false,false,true)>NoiseRange(false,false,true,false));
+CPP
+} | "${CXX:-clang++}" -x c++ -std=c++23 -fsyntax-only -

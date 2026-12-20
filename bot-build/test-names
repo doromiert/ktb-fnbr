@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+dir=src/FortniteGame/Source/FortniteGame/Private/Athena/AI
+m=$dir/CoreAthenaBotManager.cpp
+{
+cat <<'CPP'
+using int32_t = int;
+template<class T> struct TArray {
+    T Items[4096]{};
+    int N = 0;
+    constexpr int Num() const { return N; }
+    constexpr void Add(T Value) { Items[N++] = Value; }
+    constexpr T& operator[](int I) { return Items[I]; }
+};
+constexpr void Swap(int& A, int& B) { int T=A; A=B; B=T; }
+namespace FMath { constexpr int Rand() { return 1217; } }
+CPP
+sed -n '/^static const wchar_t\* const BotNames\[\]/,/^\/\/ A team set:/p' "$m"
+echo 'constexpr bool Test() { TArray<int> NameOrder;'
+sed -n '/^void FCoreAthenaBotManager::ShuffleBotNames()/,/^}/p' "$m" | sed '1d;s/return;/return false;/'
+cat <<'CPP'
+    bool Seen[NumBotNames]{};
+    int Featured = 0;
+    for (int I=0; I<NumBotNames; ++I) {
+        int Id = NameOrder[I];
+        if (Seen[Id]) return false;
+        Seen[Id]=true;
+        if (I<100 && Id>=OrdinaryCount) ++Featured;
+    }
+    return NameOrder.Num()==NumBotNames && Featured==20;
+}
+static_assert(Test());
+CPP
+} | "${CXX:-clang++}" -I"$dir" -x c++ -std=c++23 -fsyntax-only -
