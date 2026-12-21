@@ -1,9 +1,10 @@
 # CoreV2 changes
 
-Kiedyś To Było changes six files relative to [CoreV2 1996ab2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394). The patch includes upstream context. CoreV2 copyright remains with its contributors and the patch is distributed under [GPL version 3](LICENSE). Changes prepared on 2026-12-21.
+Kiedyś To Było changes seven files relative to [CoreV2 1996ab2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394). The patch includes upstream context. CoreV2 copyright remains with its contributors and the patch is distributed under [GPL version 3](LICENSE). Changes prepared on 2026-12-21.
 
 * CoreAthenaBotController.cpp and its header handle bot decisions, combat pacing, building, looting, voice orders and status.
 * CoreAthenaBotManager.cpp changes team and match handling, including local solo pause.
+* FortPlayerControllerBuilding.cpp reports nearby player construction to the bots.
 * GameEngine.cpp keeps the pause control responsive when simulation time stops.
 * BotRoaming.h adds movement and destination selection.
 * BotCrowd.h handles the optional higher population and allocation of bot teams.
@@ -60,13 +61,21 @@ At 50 survivors, including humans, armed bots start building on sustained contac
 
 Bots spend real materials, switching stacks between pieces when needed. They gather extra materials between fights. Terrain, the structural grid and nearby builds can limit the finished layout. Run `./bot-build/test-forts` for decision checks. Search server logs for `finished ramp fort` and `finished wide fort` to see successful placements versus queued pieces and the remaining player count.
 
+## Last ten bots
+
+With one to ten bots alive, landed opponents with a loaded or reloadable gun prioritize pursuit over optional loot and harvesting. They can look for a player within 450 m and approach a randomized spot near the player or a recent construction sound within 95 m. This gives them a search area. They still need sight to aim at a player. Storm movement, revives and emergency healing take priority. Bots on a human team keep following team orders.
+
+With enough materials for eight pieces, clear space and structural grid support, bots can build a ramp behind two walls, climb to a landing, turn 90 degrees up a second ramp and extend a floor for a firing position. A missing ramp, blocked floor or failed climb cancels the sequence. Older builds without grid queries use the simpler forts.
+
+Run `./bot-build/test-endgame` to check the pursuit, support and placement rules, including both turn directions on all four grid axes. Look for `goes after`, `finished 90 turn`, `abandons 90 turn` and `support hit` in a fresh server log. The placement tests exercise geometry. Actual movement and collisions require a live match.
+
 ## Breaking cover and supports
 
 After losing sight of an opponent within 45 m, an armed bot can fire at an enemy build or a destructible wall along the remembered line for up to four seconds. The bot keeps its original reaction timer while shooting the obstruction. A sighting after more than a second triggers a fresh reaction. Doors and friendly builds stay available for interaction and edits.
 
-Against an elevated opponent, bots trace toward the bottom and sides of the build and favor weaker, lower enemy pieces near the last sighting. Each attempt lasts up to 2.6 seconds. A support is an estimate based on visible geometry. The game decides whether the rest falls when a piece breaks. Remote bot duels skip this tactic.
+Against an elevated opponent, bots trace toward the bottom and sides of the build and favor weaker, lower enemy pieces near the last sighting. Each attempt normally lasts up to 2.6 seconds. The last ten opposing bots scan a wider area, favor rifles and SMGs against exposed supports and can commit for 3.6 seconds at a time within 90 m, for up to six seconds after losing sight. A support is an estimate based on visible geometry. The game decides whether the rest falls when a piece breaks. Remote bot duels skip this tactic.
 
-Run `./bot-build/test-instinct` for the decision checks. In a server log, search for `breach hit` and `support hit` to see which pieces took damage. The first 80 such hits are logged per server process.
+Run `./bot-build/test-instinct` for the decision checks. In a server log, search for `breach hit` and `support hit` to see which pieces took damage. The first 80 ordinary hits are logged per server process. Late support shots have a separate per-bot log timer.
 
 ## Distant bot fights
 

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+h=src/FortniteGame/Source/FortniteGame/Public/Athena/AI/CoreAthenaBotController.h
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+{
+cat <<'CPP'
+#include <cassert>
+#include <cstdint>
+struct FVector { float X,Y,Z; FVector(float x=0,float y=0,float z=0):X(x),Y(y),Z(z){} };
+CPP
+sed -n '/^static constexpr float RoomSweep(/,/^struct FBotExchange/p' "$f" | sed '$d'
+sed -n '/^enum class ECoreOrientedConstructionBuildingType/,/^};/p; /^struct FCoreAthenaBotBuildDescriptor$/,/^};/p' "$h"
+sed -n '/^static void GridAxis(/,/^}/p; /^static bool IsWallPiece(/,/^}/p; /^static int32_t PieceAxisOffset(/,/^}/p' "$f"
+cat <<'CPP'
+struct FCoreAthenaBotController {
+    struct { int Forward=0; float CellMinX=-256, CellMinY=-256, BaseZ=0; } BuildQueue;
+    bool GetPiecePlacement(const FCoreAthenaBotBuildDescriptor&,FVector&,float&) const;
+};
+CPP
+sed -n '/^bool FCoreAthenaBotController::GetPiecePlacement(/,/^}/p' "$f"
+cat <<'CPP'
+static_assert(!PressBeforeLoot(34,50,false,10) && PressBeforeLoot(49,50,true,10));
+static_assert(PressBeforeLoot(34,50,false,1) && !PressBeforeLoot(10,20,true,1));
+static_assert(PressureWindow(5,7,9000,true) && !PressureWindow(5,7,9000));
+static_assert(!PressureWindow(6.1f,7,9000,true) && !PressureWindow(2,7,9001,true));
+static_assert(LookForSupport(288,9000,true,false,true) && !LookForSupport(288,9000,true,false));
+static_assert(!LookForSupport(288,9000,true,true,true) && !LookForSupport(250,500,true,false,true));
+static_assert(SupportCost(384,1800,90,true)<1.e9f && SupportCost(384,1800,90)==1.e9f);
+static_assert(!ContestHeight(7,2000,0) && ContestHeight(8,2000,0) && !ContestHeight(8,850,0));
+static_assert(FinalSetUp(3000,.4f,3,false) && !FinalSetUp(3000,.4f,3,true));
+static_assert(WithinFortStep(512+105+67,true) && !WithinFortStep(617,false) && !WithinFortStep(840,true));
+static_assert(OnLanding(20,470,384) && !OnLanding(20,90,384) && !OnLanding(200,470,384));
+int main() {
+    using Type = ECoreOrientedConstructionBuildingType;
+    FCoreAthenaBotController bot;
+    for (int dir=0; dir<4; ++dir) for (int wing=-1; wing<=1; wing+=2) {
+        bot.BuildQueue.Forward=dir;
+        int x,y;
+        GridAxis(dir,x,y);
+        int u=-y*wing, v=x*wing;
+        FVector point; float yaw;
+        assert(bot.GetPiecePlacement({{1,0,1},Type::Floor},point,yaw));
+        assert(point.X==512*x && point.Y+256==512*y && point.Z==384);
+        assert(bot.GetPiecePlacement({{1,0,1},wing>0?Type::RampRight:Type::RampLeft},point,yaw));
+        assert(point.X==512*x+256*u && point.Y==512*y+256*v && point.Z==384);
+        assert(yaw==(u>0?90:u<0?-90:v>0?180:0));
+        for (int step=1;step<=2;++step) {
+            assert(bot.GetPiecePlacement({{step,wing,2},Type::Floor},point,yaw));
+            assert(point.X==512*(step*x+u) && point.Y+256==512*(step*y+v) && point.Z==768);
+        }
+    }
+}
+CPP
+} | "${CXX:-c++}" -std=c++17 -x c++ - -o "$tmp/endgame"
+"$tmp/endgame"
