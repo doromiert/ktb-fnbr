@@ -1,13 +1,20 @@
 # CoreV2 changes
 
-Kiedyś To Było changes five files relative to [CoreV2 1996ab2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394). The patch includes upstream context. CoreV2 copyright remains with its contributors and the patch is distributed under [GPL version 3](LICENSE). Changes prepared on 2026-12-20.
+Kiedyś To Było changes six files relative to [CoreV2 1996ab2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394). The patch includes upstream context. CoreV2 copyright remains with its contributors and the patch is distributed under [GPL version 3](LICENSE). Changes prepared on 2026-12-21.
 
 * CoreAthenaBotController.cpp and its header handle bot decisions, combat pacing, building, looting, voice orders and status.
-* CoreAthenaBotManager.cpp changes team and match handling.
+* CoreAthenaBotManager.cpp changes team and match handling, including local solo pause.
+* GameEngine.cpp keeps the pause control responsive when simulation time stops.
 * BotRoaming.h adds movement and destination selection.
 * BotCrowd.h handles the optional higher population and allocation of bot teams.
 
 Run `python3 prepare-bots.py` from the repository root. Applying it again checks the patch in reverse without modifying the tree. For a clean rebuild after header changes, move aside the Linux cross-compiler's bot-build/obj directory. The patch targets the pinned source only. Keep the matching sources and license available if redistributing builds.
+
+## Local solo pause
+
+Open the in-game menu during a local Battle Royale match to pause the simulation. Closing the menu resumes play. Opening the inventory alone leaves play running. This experimental feature requires the local player to be the only connected human, with living bots and a match in progress. A second connection cancels the pause. It does not apply to the lobby, warmup or remote servers.
+
+The patched server reads new panel events in the local FortniteGame.log on a worker and checks that the current process owns the local match port. It only sets the world’s native pauser if the build exposes that property. Builds without the menu events or UDP ownership information continue normally. No client DLL change is required. Run `./bot-build/test-pause` after preparing sources to verify menu and player-count handling. Actual pause, resume and guest behavior still need a live match check.
 
 ## Experimental large matches
 

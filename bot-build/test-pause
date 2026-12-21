@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotManager.cpp
+{
+echo '#include <string_view>'
+sed -n '/^struct FKtbMenu$/,/^\/\/ UE can fall forward/p' "$f" | sed '$d'
+cat <<'CPP'
+static_assert(KtbCanPause(1,1,true,true));
+static_assert(!KtbCanPause(0,0,true,true));
+static_assert(!KtbCanPause(2,1,true,true));
+static_assert(!KtbCanPause(1,2,true,true));
+static_assert(!KtbCanPause(1,1,false,true));
+static_assert(!KtbCanPause(1,1,true,false));
+constexpr bool TestPanels()
+{
+    FKtbMenu Menu;
+    const auto Open = "[0]LogCommonInput: Verbose: OnPrePanelActivated: panel activated complete: TopBar\r";
+    Menu.Read(Open);
+    if (Menu.Request()) return false;
+    Menu.Read("[1]LogLoad: LoadMap: 127.0.0.1:7778//Game/Athena/Maps/Athena_Terrain");
+    Menu.Read("[2]LogCommonInput: Verbose: OnPrePanelActivated: panel activated complete: AthenaInventoryPanel");
+    if (Menu.Request()) return false;
+    Menu.Read(Open);
+    if (Menu.Request()!=7778) return false;
+    Menu.Read("[3]LogCommonInput: Verbose: OnPostPanelDeactivatedForPush: deactivated panel: TopBar");
+    Menu.Read("[4]LogCommonInput: Verbose: PopActivatablePanel: Adding pop for panel: OptionsMenu_C_0");
+    if (Menu.Request()!=7778) return false;
+    Menu.Read("[5]LogCommonInput:Verbose: PopActivatablePanel: Adding pop for panel: TopBar");
+    if (Menu.Request()) return false;
+    Menu.Read(Open);
+    Menu.Read("[6]LogNet: Browse: /Game/Maps/Frontend");
+    if (Menu.Request()) return false;
+    Menu.Read("[7]LogLoad: LoadMap: 192.0.2.1:7778//Game/Athena/Maps/Athena_Terrain");
+    Menu.Read(Open);
+    if (Menu.Request()) return false;
+    Menu.Read("[8]LogLoad: LoadMap: 127.0.0.1:99999999999999999//Game/Athena/Maps/Athena_Terrain");
+    Menu.Read(Open);
+    return !Menu.Request();
+}
+static_assert(TestPanels());
+CPP
+} | "${CXX:-clang++}" -x c++ -std=c++23 -fsyntax-only -
