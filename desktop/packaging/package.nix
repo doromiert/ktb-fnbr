@@ -53,6 +53,7 @@ in stdenvNoCC.mkDerivation {
       cp -R ${artwork}/. "$out/share/ktb/desktop/local/"
     ''}
     install -Dm644 desktop/dist/resources/icon.png "$out/share/icons/hicolor/512x512/apps/ktb.png"
+    install -Dm644 desktop/dist/resources/ktb.svg "$out/share/icons/hicolor/scalable/apps/ktb.svg"
     install -Dm644 desktop/packaging/ktb.desktop "$out/share/applications/ktb.desktop"
     substituteInPlace "$out/share/applications/ktb.desktop" --replace-fail 'Exec=ktb' "Exec=$out/bin/ktb"
     makeWrapper ${electron}/bin/electron "$out/bin/ktb" \

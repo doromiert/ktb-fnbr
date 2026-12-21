@@ -52,3 +52,22 @@ test('Refuse an incomplete host or a symlink to a private file',t=>{
   fs.symlinkSync(path.join(root,'settings.json'),path.join(host,'LICENSE'))
   assert.throws(()=>stage(root,path.join(temp,'symlink'),'linux'),/regular file/)
 })
+
+test('KTB keeps the same transparent dock margins at small and large sizes',()=>{
+  const icon=require('./icon.cjs')
+  const {inflateSync}=require('node:zlib')
+  for(const size of [32,64,128,512]){
+    const png=icon(size)
+    const start=png.indexOf('IDAT')
+    const rows=inflateSync(png.subarray(start+4,start+4+png.readUInt32BE(start-4)))
+    const alpha=(x,y)=>rows[y*(size*4+1)+4*x+4]
+    const axis=Array.from({length:size},(_,i)=>i)
+    const pad=size*12/128
+    for(const i of axis){
+      const expected=i<pad || i>=size-pad ? 0 : 255
+      assert.equal(alpha(i,size/2),expected)
+      assert.equal(alpha(size/2,i),expected)
+    }
+  }
+  assert.match(icon.svg(),/translate\(12 12\)/)
+})

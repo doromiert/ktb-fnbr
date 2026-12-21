@@ -39,6 +39,7 @@ function stage(root, destination, platform, hostDir) {
   }
   fs.mkdirSync(path.join(destination,'resources'),{recursive:true})
   fs.writeFileSync(path.join(destination,'resources/icon.png'),icon())
+  if (platform==='linux') fs.writeFileSync(path.join(destination,'resources/ktb.svg'),icon.svg())
 }
 if (require.main===module) {
   // Always start empty, even when building multiple platforms in one worktree.
