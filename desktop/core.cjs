@@ -113,10 +113,14 @@ async function launch(id,protonPaths){
  }finally{launching=false}
 }
 module.exports=(win,protonPaths,transfers)=>{
+ const {standalone,updates}=require('./updates.cjs')
+ const pkg=app.isPackaged?require(p.join(app.getAppPath(),'package.json')):{}
+ const update=updates(standalone(pkg)?pkg:null,shell)
  ipcMain.handle('core',async(e,op,arg)=>{
   if(e.senderFrame!==win.webContents.mainFrame)throw Error('Unauthorized frame')
   try{
    switch(op){
+    case 'update-info':case 'check-updates':case 'open-release':return await update(op)
     case 'config':return await config()
     case 'session':return await require('./session.cjs').session(local)
     case 'stop':return await require('./session.cjs').stop(local,arg)

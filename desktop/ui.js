@@ -65,6 +65,40 @@ function show(title,html){
  dialog.scrollTop=0
 }
 dialog.addEventListener('close',()=>document.body.append($('#toast')))
+let installedVersion,updateTag,checkingUpdate=false
+function offerUpdate(manual=false){
+ if(!updateTag||dialog.open||(!manual&&(page!==0||liveGame||!document.hasFocus())))return
+ const tag=updateTag
+ updateTag=null
+ show('KTB update available','<div class="update"><p>Installed · '+esc(installedVersion)+'</p>'+
+  '<h3>'+esc(tag)+'</h3><p>View the changes and download the new version on GitHub.</p>'+
+  act('open-release','VIEW RELEASE','play')+act('dismiss','Later','blue')+'</div>')
+}
+async function checkUpdates(manual=false){
+ if(!installedVersion||checkingUpdate)return
+ checkingUpdate=true
+ const button=$('[data-act="check-updates"]')
+ if(button){button.disabled=true;button.textContent='Checking GitHub…'}
+ try{
+  updateTag=await core('check-updates')
+  if(updateTag)offerUpdate(manual)
+  else if(manual)notify('KTB is up to date.')
+ }catch(err){if(manual)notify(err.message)}
+ finally{
+  checkingUpdate=false
+  const current=$('[data-act="check-updates"]')
+  if(current){current.disabled=false;current.textContent='Check for updates'}
+ }
+}
+async function initUpdates(){
+ const version=await core('update-info').catch(()=>null)
+ if(typeof version!=='string')return
+ installedVersion=version
+ if(page===5)render()
+ await checkUpdates()
+}
+window.addEventListener('focus',()=>offerUpdate())
+dialog.addEventListener('close',()=>offerUpdate())
 const choices=new Map()
 let liveGame=null,checkingGame=false
 function buttonState(build){
@@ -84,7 +118,7 @@ async function checkGame(){
    const [action,label]=buttonState(build)
    if(button.dataset.act!==action){button.dataset.act=action;button.textContent=label}
   }
- }catch{}finally{checkingGame=false}
+ }catch{}finally{checkingGame=false;offerUpdate()}
 }
 
 function library(){
@@ -108,7 +142,8 @@ function render(){
  servers,
  matchPage,
  logsPage,adminPage,
- ()=>formPage('Settings',graphicsPanel()+cap('Launcher')+act('full',icon('full')+'Toggle Fullscreen','blue'))
+ ()=>formPage('Settings',graphicsPanel()+cap('Launcher')+act('full',icon('full')+'Toggle Fullscreen','blue')+
+   (installedVersion?act('check-updates',checkingUpdate?'Checking GitHub…':'Check for updates','blue') : ''))
  ][page]()
  main.scrollTop=0
  if($('#bot-panel'))botPanel()
@@ -132,6 +167,8 @@ function manage(n,install=false){
  show(title(n),tabs+'<div class="form editor">'+picker+buildEditor(current)+'</div>')
 }
 function run(a){
+ if(a==='check-updates')return checkUpdates(true)
+ if(a==='open-release')return core('open-release').then(()=>dialog.close()).catch(err=>notify(err.message))
  if(a==='bots-reload'||a==='bots-save')return botPanel(a==='bots-save')
  if(a==='apply-graphics'){
   notify('Saving graphics…')
@@ -190,7 +227,7 @@ render()
  
  builds.sort((a,b)=>a.v.localeCompare(b.v,'en',{numeric:true})||Number(a.id)-Number(b.id))
  render()
- if(window.ktb?.core){loadCore();loadExtras();checkGame();setInterval(checkGame,1200)}
+ if(window.ktb?.core){loadCore();loadExtras();checkGame().then(initUpdates);setInterval(checkGame,1200)}
  for(const b of builds.filter(b=>b.installed)){
   b.bytes=await window.ktb?.bytes?.(b.id)
   b.measured=true

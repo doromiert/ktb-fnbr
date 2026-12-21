@@ -56,6 +56,7 @@ in stdenvNoCC.mkDerivation {
     install -Dm644 desktop/packaging/ktb.desktop "$out/share/applications/ktb.desktop"
     substituteInPlace "$out/share/applications/ktb.desktop" --replace-fail 'Exec=ktb' "Exec=$out/bin/ktb"
     makeWrapper ${electron}/bin/electron "$out/bin/ktb" \
+      --set KTB_MANAGED 1 \
       --add-flags "--class=ktb $out/share/ktb" \
       --prefix PATH : ${lib.makeBinPath [ python3 curl bubblewrap _7zz ]}
     runHook postInstall

@@ -68,3 +68,11 @@ To test Battle Royale startup order on Linux without launching a game, point `KT
 Open Logs → Elimination map for a snapshot of recent matches. Reopen to refresh. Each aircraft departure starts a new timeline, even if the server log contains several rounds. The player name filter also matches eliminators. Coordinates are copied from logged deaths. The island overlay is approximate, using a fit to named landing spots. Logs without an identifiable season use the Season 3 reference. Human deaths appear when the server logs both a death location and a matching player elimination. Missing killers are left unattributed.
 
 The local background in `local/athena.jpg` is the [archived Chapter 1 Season 3 map](https://github.com/yaelbrinkert/fortnite-archives/tree/main/chapter_1/season_3/3_5_0) listed by [FNDB](https://fndb.gg/map/history/). Run `node deaths.cjs` to generate a private standalone report in `local/eliminations.html`. This file includes player names and match data. Keep it out of Git.
+
+## Release notifications
+
+Standalone AppImages, portable Windows executables and macOS apps check for new [KTB releases](https://github.com/doromiert/ktb-fnbr/releases) in the background on startup. A beta can see newer betas and stable releases. Stable builds skip prereleases. **Settings → Check for updates** repeats the check. **View release** opens the tagged release in your browser. **Later** dismisses the prompt for this launch. KTB never installs updates automatically.
+
+ZenPkgs, Nix, source checkouts and extracted Linux packages such as AUR repacks leave updates to the package manager. They omit the check and its Settings button. Standalone builds use the version in `desktop/package.json`. Tags can use `beta-2` for `0.1.0-beta.2`, `v0.1.0`, or `desktop-v0.1.0`. Bump the package version before packaging a new release.
+
+Packagers distributing a standalone binary through a repository should set `KTB_MANAGED=1` during the Electron Builder step or in the launch environment. This also covers package managers that install a portable file in a user directory where it looks identical to a manual download.

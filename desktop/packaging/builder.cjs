@@ -9,6 +9,7 @@ module.exports = {
       execFileSync('rcodesign',['sign',bundle],{stdio:'inherit'})
     }
   },
+  extraMetadata: { ktbDistribution: process.env.KTB_MANAGED==='1'?'managed':'standalone' },
   appId: 'com.neg-zero.ktb',
   productName: 'KTB',
   directories: { app: '../dist/app', output: '../dist/release', buildResources: '../dist/resources' },
