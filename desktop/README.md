@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.1
+# KTB desktop · beta-1.2
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -49,7 +49,7 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.1 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.1/KTB-0.1.0-beta.1.1-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. ZenOS users can use the companion `ktb.zpkg` recipe from the same release.
+The [beta-1.2 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.2/KTB-0.1.0-beta.1.2-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. ZenOS users can use the companion `ktb.zpkg` recipe from the same release.
 
 From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. Only KtbHost.exe and its license enter the package from that directory.
 
@@ -73,6 +73,6 @@ The local background in `local/athena.jpg` is the [archived Chapter 1 Season 3 m
 
 Standalone AppImages, portable Windows executables and macOS apps check for new [KTB releases](https://github.com/doromiert/ktb-fnbr/releases) in the background on startup. A beta can see newer betas and stable releases. Stable builds skip prereleases. **Settings → Check for updates** repeats the check. **View release** opens the tagged release in your browser. **Later** dismisses the prompt for this launch. KTB never installs updates automatically.
 
-ZenPkgs, Nix, source checkouts and extracted Linux packages such as AUR repacks leave updates to the package manager. They omit the check and its Settings button. Standalone builds use the version in `desktop/package.json`. Tags can use `beta-1.1` for `0.1.0-beta.1.1`, `beta-2` for `0.1.0-beta.2`, `v0.1.0`, or `desktop-v0.1.0`. Bump the package version before packaging a new release.
+ZenPkgs, Nix, source checkouts and extracted Linux packages such as AUR repacks leave updates to the package manager. They omit the check and its Settings button. Standalone builds use the version in `desktop/package.json`. Tags can use `beta-1.2` for `0.1.0-beta.1.2`, `beta-2` for `0.1.0-beta.2`, `v0.1.0`, or `desktop-v0.1.0`. Bump the package version before packaging a new release.
 
 Packagers distributing a standalone binary through a repository should set `KTB_MANAGED=1` during the Electron Builder step or in the launch environment. This also covers package managers that install a portable file in a user directory where it looks identical to a manual download.
