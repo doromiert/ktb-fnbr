@@ -28,5 +28,25 @@ static_assert(NoiseRange(false,false,false,false)==0);
 static_assert(NoiseRange(true,false,false,false)>NoiseRange(false,true,false,false));
 static_assert(NoiseRange(false,true,false,false)>NoiseRange(false,false,false,true));
 static_assert(NoiseRange(false,false,false,true)>NoiseRange(false,false,true,false));
+// An enemy piece can be in our face or at the last sighting. Keep team edits and ordinary doors intact.
+static_assert(PressurePiece(true,false,true,false,175,1800));
+static_assert(PressurePiece(true,false,true,false,2250,900));
+static_assert(!PressurePiece(true,true,true,false,125,125));
+static_assert(!PressurePiece(false,false,false,false,125,125));
+static_assert(PressurePiece(false,false,true,false,1200,600));
+static_assert(!PressurePiece(false,false,true,true,250,250));
+static_assert(!PressurePiece(true,false,true,false,1800,1900));
+static_assert(PressureWindow(3.9f,5,2200) && !PressureWindow(4.1f,5,2200));
+static_assert(!PressureWindow(3.5f,3,2000) && !PressureWindow(.1f,4,4600));
+static_assert(!ResetReaction(false,false,1.2f) && ResetReaction(false,true,1.2f));
+static_assert(ResetReaction(true,false,.2f) && !ResetReaction(false,true,.1f));
+// Prefer a weak exposed base over an upper panel. Do not select unrelated or distant pieces.
+static_assert(LookForSupport(780,800,true,false) && LookForSupport(380,2000,false,false));
+static_assert(!LookForSupport(380,2000,true,false) && !LookForSupport(780,2000,true,true));
+static_assert(!LookForSupport(950,300,false,false) && !LookForSupport(950,5000,false,false));
+static_assert(SupportCost(800,200,75)<SupportCost(400,200,75));
+static_assert(SupportCost(800,200,75)<SupportCost(800,200,180));
+static_assert(SupportCost(100,300,75)==1.e9f && SupportCost(800,1600,75)==1.e9f);
+static_assert(SupportCost(850,200,0)==1.e9f);
 CPP
 } | "${CXX:-clang++}" -x c++ -std=c++23 -fsyntax-only -

@@ -41,6 +41,46 @@ constexpr bool pace() {
  return p.Waiting(5,1) && !p.Waiting(6,1);
 }
 static_assert(pace());
+static_assert(InitiationRange(-1,.55f,false)==1 && InitiationRange(9000,.55f,false)==1);
+static_assert(InitiationRange(18000,.55f,false)==.5f);
+static_assert(InitiationRange(36000,.55f,false)==.1f);
+static_assert(InitiationRange(70000,.55f,false)<.025f);
+static_assert(InitiationRange(70000,.55f,true)==1);
+static_assert(InitiationRange(36000,1.f,false)>InitiationRange(36000,.55f,false));
+constexpr bool encounters(){
+ int close=0, mid=0, far=0;
+ for(unsigned i=0;i<1000;++i){
+  auto choice=EncounterPreference(i%100,i/100,.35f);
+  if(choice!=EncounterPreference(i%100,i/100,.35f))return false;
+  close+=choice<InitiationRange(9000,.55f,false);
+  mid+=choice<InitiationRange(18000,.55f,false);
+  far+=choice<InitiationRange(36000,.55f,false);
+ }
+ return close==1000 && mid>430 && mid<570 && far>65 && far<135;
+}
+static_assert(!WantsWithdrawal(.25f,.55f,1,false));
+static_assert(WantsWithdrawal(.50f,.55f,1,false));
+static_assert(!WantsWithdrawal(.50f,.55f,0,false));
+static_assert(WantsWithdrawal(.90f,.55f,0,false));
+static_assert(!WantsWithdrawal(.90f,1.3f,0,false));
+static_assert(!WantsWithdrawal(1,.55f,1,true));
+static_assert(encounters());
+static_assert(WantsWithdrawal(.7f,.55f,0,false,10));
+static_assert(!WantsWithdrawal(.7f,.55f,0,false,80));
+static_assert(WantsWithdrawal(.6f,.55f,0,false,0));
+static_assert(RemoteTempo(0,99)==RemoteTempo(1,99));
+static_assert(RemoteTempo(1,50)>RemoteTempo(1,80));
+static_assert(RemoteTempo(1,80)>RemoteTempo(2,80));
+static_assert(RemoteTempo(4,40)>RemoteTempo(5,40));
+static_assert(RemoteTempo(5,50)==1 && RemoteTempo(1,10)==1);
+constexpr bool distantOpening(){
+ FExchangePace p;
+ p.Fired(0,1,.5f,false,RemoteTempo(1,99));
+ if(!p.Waiting(6,1)||p.Waiting(7,1)||p.Waiting(.01f,0)) return false;
+ p.Fired(10,1,.5f,false,RemoteTempo(1,50));
+ return p.Waiting(23,1) && !p.Waiting(25,1);
+}
+static_assert(distantOpening());
 constexpr int rounds(float Remote) {
  FExchangePace p;
  int Shots=0;

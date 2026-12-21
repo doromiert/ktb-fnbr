@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+dir=src/FortniteGame/Source/FortniteGame/Private/Athena/AI
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+"${CXX:-clang++}" -I"$dir" -x c++ -std=c++23 -O1 -o "$tmp/crowd" - <<'CPP'
+#include "BotCrowd.h"
+using namespace BotCrowd;
+static_assert(Parse("300",3)==300 && Parse("101",3)==101);
+static_assert(Parse("301",3)==100 && Parse("12x",3)==100 && Parse("3000",4)==100);
+static_assert(!Capacity(100,100,100,1,100) && !Capacity(300,99,100,1,100));
+static_assert(!Capacity(300,100,4,4,4) && !Capacity(300,100,2,50,100));
+static_assert(!Capacity(300,100,0,1,100) && !Capacity(300,0,100,1,100));
+static_assert(Opponents(300,1,0,99,1)==299 && Opponents(300,1,1,99,2)==298);
+static_assert(Opponents(300,1,3,99,4)==296 && Opponents(300,1,0,99,4)==296);
+static_assert(Opponents(300,2,0,98,2)==298 && Opponents(300,100,0,0,1)==0);
+int main(){
+    for(int size=1;size<=4;size*=2){
+        for(int teams=100/size;teams<=100;teams+=25){
+            for(int total=101;total<=300;total++){
+                if(Capacity(total,100,teams,size,100)!=total)return 1;
+                Formation f;
+                f.Reserve(0);
+                const int bots=Opponents(total,1,size-1,teams-1,size);
+                for(int i=0;i<bots;i++){
+                    int slot,row;
+                    if(!f.Next(teams,size,slot,row)||slot<=0||slot>=teams||row<0||row>=Rows)return 2;
+                    f.Add(slot,row);
+                }
+                int groups=1;
+                for(auto& row:f.Members)for(auto n:row)if(n){
+                    if(n!=size)return 3;
+                    ++groups;
+                }
+                if(groups!=total/size || bots+size!=groups*size)return 4;
+                f.Reserve(teams-1);
+                int slot,row;
+                if(f.Next(teams,size,slot,row) && (slot==0||slot==teams-1))return 5;
+            }
+        }
+    }
+}
+CPP
+"$tmp/crowd"

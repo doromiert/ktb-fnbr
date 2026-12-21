@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+{
+sed -n '/^static constexpr bool FortPhase(/,/^struct FBotExchange/p' "$f" | sed '$d'
+cat <<'CPP'
+static_assert(!FortPhase(50+1) && FortPhase(49+1) && FortPhase(48+2));
+static_assert(FortPhase(2) && !FortPhase(0));
+static_assert(WholePieces(19,10)+WholePieces(19,10)+WholePieces(9,10)==2);
+static_assert(WholePieces(20,10)+WholePieces(10,10)+WholePieces(15,10)==4);
+static_assert(FortSize(2,1800,true)==0 && FortSize(3,1800,true)==3);
+static_assert(FortSize(5,1800,true)==4 && FortSize(8,1800,true)==6);
+static_assert(FortSize(8,1800,false)==4 && FortSize(8,1000,true)==4);
+static_assert(!FortSize(8,550,true) && !FortSize(8,7100,false));
+static_assert(PrepareFort(2200,1,6,false,false));
+static_assert(!PrepareFort(2200,.15f,6,false,false) && !PrepareFort(2200,2,1,false,false));
+static_assert(!PrepareFort(2200,2,6,true,false) && !PrepareFort(2200,2,6,false,true));
+static_assert(!AllowArch(false,false,true,false,true) && !AllowArch(false,false,false,true,true));
+static_assert(!AllowArch(false,false,false,false,false) && AllowArch(false,false,false,false,true));
+static_assert(AllowArch(true,false,true,true,false) && AllowArch(false,true,true,true,false));
+static_assert(!CanOpenPeek(.3f,2,false,true) && !CanOpenPeek(2,.1f,false,true));
+static_assert(!CanOpenPeek(2,2,true,true) && !CanOpenPeek(2,2,false,false));
+static_assert(CanOpenPeek(2,2,false,true));
+CPP
+} | "${CXX:-clang++}" -x c++ -std=c++23 -fsyntax-only -
