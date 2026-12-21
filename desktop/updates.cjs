@@ -17,10 +17,10 @@ function standalone(pkg,platform=process.platform,env=process.env,execPath=proce
 // The first KTB release uses "beta-1" on GitHub and "0.1.0-beta.1" in Electron.
 function version(tag){
  if(typeof tag!=='string')return null
- const v=tag.replace(/^beta-(\d+)$/,'0.1.0-beta.$1')
- const m=/^(?:desktop-)?v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)[.-]?(\d+))?$/.exec(v)
+ const v=tag.replace(/^beta-(\d+(?:\.\d+)?)$/,'0.1.0-beta.$1')
+ const m=/^(?:desktop-)?v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)[.-]?(\d+)(?:\.(\d+))?)?$/.exec(v)
  if(!m)return null
- const parts=[+m[1],+m[2],+m[3],['alpha','beta','rc',undefined].indexOf(m[4]),+(m[5]||0)]
+ const parts=[+m[1],+m[2],+m[3],['alpha','beta','rc',undefined].indexOf(m[4]),+(m[5]||0),m[6]===undefined?-1:+m[6]]
  return parts.every(Number.isSafeInteger)?parts:null
 }
 function newer(a,b){

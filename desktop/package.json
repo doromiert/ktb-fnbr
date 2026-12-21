@@ -2,7 +2,7 @@
   "name": "ktb-desktop",
   "productName": "Kiedyś To Było",
   "desktopName": "ktb.desktop",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.1.1",
   "description": "KTB desktop launcher and local server manager",
   "author": "KTB contributors",
   "homepage": "https://github.com/doromiert/ktb-fnbr",

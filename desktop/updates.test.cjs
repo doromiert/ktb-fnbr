@@ -13,6 +13,15 @@ test('beta aliases, numeric ordering, stable channels and unrelated releases',()
  assert.equal(latest('0.1.0',tags('v0.2.0-beta.2','desktop-v0.1.1','v0.0.9')),'desktop-v0.1.1')
  assert.equal(latest('0.1.0',tags('beta-9','v1.2.0/../../','https://invalid.test','v0.1.0')),null)
 })
+test('dotted beta tags compare numerically and never prompt for the installed build',()=>{
+ const release='0.1.0-beta.1.1'
+ assert.equal(latest(pkg.version,tags('beta-1.1','beta-1')),'beta-1.1')
+ assert.equal(latest(release,tags('beta-1.1','v0.1.0-beta.1.1','beta-1')),null)
+ assert.equal(latest(release,tags('beta-1.10','beta-1.2')),'beta-1.10')
+ assert.equal(latest(release,tags('beta-2','beta-1.12')),'beta-2')
+ assert.equal(latest(release,tags('v0.1.0','beta-2.0')),'v0.1.0')
+ assert.equal(latest('0.1.0',tags('beta-1.1')),null)
+})
 test('managed builds and repackaged AppImages have no updater or external links',async()=>{
  const portable={APPIMAGE:'/home/test/KTB.AppImage'}
  assert.ok(standalone(pkg,'linux',portable,'/tmp/.mount_ktb/ktb'))

@@ -114,6 +114,7 @@ async function panelAction(a){
   if(a==='launch'){
    dialog.close()
    const footer=$('footer .preview')
+   const versionLabel=footer.textContent
    const started=Date.now()
    footer.textContent='Checking Core…'
    try{
@@ -136,7 +137,7 @@ async function panelAction(a){
      else if(section.includes('KTB: preparing'))footer.textContent='Preparing game…'
     }
     notify('Startup is taking longer than expected. Check Launcher in Logs.')
-   }finally{footer.textContent='KTB BETA 1'}
+   }finally{footer.textContent=versionLabel}
    return
   }
   if(a.startsWith('forget-')){
