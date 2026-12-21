@@ -1,0 +1,42 @@
+name: Native installer checks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'desktop/native-install*.cjs'
+      - 'desktop/transfers.cjs'
+      - 'desktop/packaging/extractor.cjs'
+      - '.github/workflows/installer.yml'
+permissions:
+  contents: read
+jobs:
+  transfer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/packaging/package-lock.json
+      - run: npm ci --prefix desktop/packaging --ignore-scripts --no-audit --no-fund
+      - name: Install a fixture with the target platform extractor
+        shell: bash
+        run: |
+          node <<'JS'
+          const {execFileSync}=require('node:child_process')
+          const path=require('node:path')
+          const dir=process.env.RUNNER_TEMP
+          const {bundleExtractor}=require('./desktop/packaging/extractor.cjs')
+          bundleExtractor(process.platform,dir,process.arch).then(()=>{
+            process.env.KTB_TEST_7ZIP=path.join(dir,'ktb-tools',process.platform==='win32'?'7za.exe':'7zz')
+            execFileSync(process.execPath,['--test','desktop/native-install.test.cjs'],{stdio:'inherit'})
+          })
+          JS

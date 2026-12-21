@@ -15,7 +15,8 @@ function confirmTransfer(action,id){
  if(job)return notify('Finish the current transfer first.')
  const label={delete:'Delete',download:b.partial?'Resume':'Download',clear:'Clear partial download for'}[action]
  const explanation=action==='delete'?'This permanently deletes the managed game folder and all files in it. Core settings and player accounts are kept.':action==='clear'?'Delete the saved download segments for this version?':'Community archive · '+gb(b.size)+' download. KTB verifies the archive before extraction.'
- show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p><p>'+explanation+'</p><div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
+ const platformNote=action==='download'&&managementOnly?'<p>This archive contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.</p>':''
+ show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p><p>'+explanation+'</p>'+platformNote+'<div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
 }
 function paintTransfer(message){
  const b=builds.find(x=>x.id===message.key)
@@ -93,8 +94,8 @@ window.ktb?.onTransfer?.(message=>{
   downloadStatus.dataset.error=message.registrationError
   return notify('Build installed. Open the footer to retry Core registration.')
  }
- if(!message.error&&message.op==='download'&&message.installed&&window.ktb?.core)loadCore()
- notify(message.error||(message.paused?'Download paused':({clear:'Partial download cleared',delete:'Build deleted',download:'Build installed and registered in Core.'})[message.op]))
+ if(!message.error&&message.op==='download'&&message.installed&&window.ktb?.core&&!managementOnly)loadCore()
+ notify(message.error||(message.paused?'Download paused':({clear:'Partial download cleared',delete:'Build deleted',download:managementOnly?'Build installed. Choose Finder to open it.':'Build installed and registered in Core.'})[message.op]))
 })
 async function retryRegistration(id){
  if(job)return notify('Finish the current transfer first.')
@@ -115,7 +116,7 @@ function transferDetail(){
  if(!job){
   const id=downloadStatus.dataset.unregistered
   const b=builds.find(x=>x.id===id)
-  if(b)return show('Installed · Core setup','<p>'+title(b.s)+' · v'+b.v+'</p><p>'+esc(downloadStatus.dataset.error)+'</p>'+act('register-'+id,'Retry registration','blue')+act('manage-'+b.s,'Manage','blue'))
+  if(b)return show('Installed · Core setup','<p>'+title(b.s)+' · v'+b.v+'</p><p>'+esc(downloadStatus.dataset.error)+'</p>'+act('reveal-'+id,'Open folder','blue')+act('register-'+id,'Retry registration','blue')+act('manage-'+b.s,'Manage','blue'))
   return show('Transfer failed','<p>'+esc(downloadStatus.dataset.error)+'</p>'+act('season-'+downloadStatus.dataset.season,'Back to builds','blue'))
  }
  show('Build transfer','<p id="job-detail">'+esc(downloadStatus.textContent)+'</p>'+(job.op==='download'&&!job.registering?act('pause-'+job.key,'Pause download','blue'):'')+act('dismiss','Close','blue'))

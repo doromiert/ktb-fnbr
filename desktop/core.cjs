@@ -130,6 +130,14 @@ module.exports=(win,protonPaths,transfers)=>{
      return local?null:url
     }))
     case 'graphics':return process.platform==='linux'?await require('./graphics.cjs').graphics(root,arg):null
+    case 'reveal':{
+     if(!require('../catalog.json').some(b=>b.id===arg))throw Error('Unknown build.')
+     const dir=p.join(root,'builds','CL-'+arg)
+     if(!(await fs.lstat(dir)).isDirectory())throw Error('Build folder missing.')
+     const error=await shell.openPath(dir)
+     if(error)throw Error(error)
+     return true
+    }
     case 'register':await registerInstalled(root,file,arg);return 'Build registered'
     case 'save':return await save(arg.kind,arg.data)
     case 'launch':if(transfers?.busy()&&!transfers.canPause())throw Error('Wait for build maintenance to finish.'); return await launch(arg,protonPaths)

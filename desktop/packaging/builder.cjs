@@ -2,10 +2,12 @@
 const { execFileSync } = require('node:child_process')
 const path = require('node:path')
 module.exports = {
-  afterPack({electronPlatformName,appOutDir,packager}) {
+  async afterPack({electronPlatformName,appOutDir,packager,arch}) {
+    const bundle=path.join(appOutDir,packager.appInfo.productFilename+'.app')
+    const resources=electronPlatformName==='darwin'?path.join(bundle,'Contents/Resources'):path.join(appOutDir,'resources')
+    await require('./extractor.cjs').bundleExtractor(electronPlatformName,resources,require('builder-util').Arch[arch])
     if (electronPlatformName==='darwin' && process.platform!=='darwin') {
       // apple-codesign can produce an ad hoc signature on a Linux build host.
-      const bundle=path.join(appOutDir,packager.appInfo.productFilename+'.app')
       execFileSync('rcodesign',['sign',bundle],{stdio:'inherit'})
     }
   },

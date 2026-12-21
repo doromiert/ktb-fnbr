@@ -1,6 +1,7 @@
 const fs=require('node:fs/promises')
 const p=require('node:path')
 const {spawn}=require('node:child_process')
+const {Worker}=require('node:worker_threads')
 const {createInterface}=require('node:readline')
 const catalog=require('../catalog.json')
 
@@ -16,37 +17,47 @@ async function inspect(root,b){
  return {installed,managed,partial}
 }
 
-function transfers(root,send,create=spawn,register=id=>require('./core.cjs').registerInstalled(id)){
+function transfers(root,send,create=spawn,register=id=>require('./core.cjs').registerInstalled(id),platform=process.platform){
  let active=null
  function action(op,key){
   const b=catalog.find(x=>x.id===key)
   if(!b||!['download','delete','pause','clear'].includes(op))throw Error('Unknown transfer.')
   if(op==='pause'){
    if(!active||active.registering||active.key!==key||active.op!=='download')throw Error('No matching download.')
-   active.child.kill('SIGTERM')
+   active.pause()
    return
   }
   if(active)throw Error('Finish the current transfer first.')
-  if(process.platform!=='linux')throw Error('The current build installer requires Linux.')
-  const env={...process.env}
-  env.PATH=[env.PATH,p.join(root,'bubble-env','bin'),p.join(root,'zip-env','bin')].join(p.delimiter)
-  const child=create('python3',['-I','-B',p.join(__dirname,'install.py'),root,key,op],{env,stdio:['ignore','pipe','pipe']})
-  active={key,op,child}
   let result,stderr=''
-  child.stderr.on('data',data=>{stderr=(stderr+data).slice(-200)})
-  createInterface({input:child.stdout}).on('line',line=>{
-   try{
-    const message=JSON.parse(line)
-    if(message.complete||message.error)result=message
-    else send({...message,key,op})
-   }catch{result={error:'Invalid worker response.'}}
-  })
-  child.once('error',()=>{result={error:'Could not start Python 3.'}})
-  child.once('close',async code=>{
+  function receive(message){
+   if(message.complete||message.error)result=message
+   else send({...message,key,op})
+  }
+  if(platform==='linux'){
+   const env={...process.env}
+   env.PATH=[env.PATH,p.join(root,'bubble-env','bin'),p.join(root,'zip-env','bin')].join(p.delimiter)
+   const child=create('python3',['-I','-B',p.join(__dirname,'install.py'),root,key,op],{env,stdio:['ignore','pipe','pipe']})
+   active={key,op,pause:()=>child.kill('SIGTERM')}
+   child.stderr.on('data',data=>{stderr=(stderr+data).slice(-200)})
+   createInterface({input:child.stdout}).on('line',line=>{
+    try{receive(JSON.parse(line))}catch{result={error:'Invalid worker response.'}}
+   })
+   child.once('error',()=>{result={error:'Could not start Python 3.'}})
+   child.once('close',finish)
+  }else if(platform==='win32'||platform==='darwin'){
+   const worker=new Worker(p.join(__dirname,'native-install.cjs'),{workerData:{
+    ktbTransfer:true,root,key,op,resources:process.resourcesPath||__dirname
+   }})
+   active={key,op,pause:()=>worker.postMessage('pause')}
+   worker.on('message',receive)
+   worker.once('error',e=>{result={error:e.message}})
+   worker.once('exit',finish)
+  }else throw Error('Unsupported operating system.')
+  async function finish(code){
    const state=await inspect(root,b)
    const error=result?.error||(!result?.complete||code!==0?(stderr.trim()||'Transfer interrupted. Resume to retry.'):null)
    let registrationError=null
-   if(op==='download'&&!error&&!result.paused&&state.installed&&state.managed){
+   if(platform!=='darwin'&&op==='download'&&!error&&!result.paused&&state.installed&&state.managed){
     active.registering=true
     send({phase:'Registering in Core',key,op})
     try{await register(key)}
@@ -57,9 +68,9 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    }
    active=null
    send({...result,...state,key,op,finished:true,error,registrationError})
-  })
+  }
  }
- return {action,busy:()=>!!active,canPause:()=>active?.op==='download'&&!active.registering,pause:()=>active?.child.kill('SIGTERM')}
+ return {action,busy:()=>!!active,canPause:()=>active?.op==='download'&&!active.registering,pause:()=>active?.pause()}
 }
 
 function attach(win,root){

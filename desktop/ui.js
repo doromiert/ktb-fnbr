@@ -99,9 +99,11 @@ async function initUpdates(){
 }
 window.addEventListener('focus',()=>offerUpdate())
 dialog.addEventListener('close',()=>offerUpdate())
+const managementOnly=window.ktb?.platform==='darwin'
 const choices=new Map()
 let liveGame=null,checkingGame=false
 function buttonState(build){
+ if(managementOnly)return ['reveal-'+build.id,'FINDER']
  const active=builds.find(b=>b.id===liveGame?.id&&b.s===build.s)
  return active?['stop-'+active.id,'STOP']:['play-'+build.id,'PLAY']
 }
@@ -130,7 +132,7 @@ function library(){
   const actions=b?act('manage-'+n,'Manage','blue')+act(...buttonState(b),'play',b.id):act('season-'+n,icon('download')+' DOWNLOAD','play')
   return '<article class="tile" tabindex="0" style="--season-hue:'+(n*31+160)+'"><img alt="" referrerpolicy="no-referrer" src="'+art(n)+'"><div class="text"><h3>'+title(n)+'</h3>'+available+(b?'<div class="row"><span>v'+b.v+'</span>'+ready+'</div>':'')+'</div><div class="actions">'+actions+'</div></article>'
  }).join('')
- return '<section class="page library">'+heading('Chapter 1',act('add-build','+ Add local build','add'))+'<div class="tiles">'+tiles+'</div></section>'
+ return '<section class="page library">'+heading('Chapter 1',managementOnly?'':act('add-build','+ Add local build','add'))+'<div class="tiles">'+tiles+'</div></section>'
 }
 function formPage(name,content){return '<section class="page settings">'+heading(name)+'<div class="form">'+content+'</div></section>'}
 function render(){
@@ -154,11 +156,12 @@ prefs.address=''
 let protons=[]
 const gb=bytes=>(bytes/1e9).toFixed(1)+' GB'
 function manage(n,install=false){
+ if(managementOnly)install=true
  season=n
  const list=builds.filter(b=>b.s===n)
  const installed=list.filter(b=>b.installed)
  const current=choices.get(n)||installed.at(-1)
- const tabs='<div class="tabs">'+(current?act('manage-'+n,'Launch settings',install?'':'on'):'')+act('season-'+n,'Install manager',install||!current?'on':'')+'</div>'
+ const tabs='<div class="tabs">'+(current&&!managementOnly?act('manage-'+n,'Launch settings',install?'':'on'):'')+act('season-'+n,'Install manager',install||!current?'on':'')+'</div>'
  if(install||!current){
   const rows=list.map(b=>installRow(b,current)).join('')
   return show(title(n),tabs+'<div class="form installs">'+rows+'</div>')
@@ -194,6 +197,7 @@ function run(a){
  if(a.startsWith('manage-'))return manage(+a.slice(7))
  if(a.startsWith('season-'))return manage(+a.slice(7),true)
  if(a==='transfer')return transferDetail()
+ if(a.startsWith('reveal-'))return core('reveal',a.slice(7)).catch(e=>notify(e.message))
  if(a.startsWith('register-'))return retryRegistration(a.slice(9))
  if(a.startsWith('start-'))return startTransfer(...a.split('-').slice(1))
  if(a.startsWith('pause-'))return startTransfer('pause',a.slice(6))
@@ -227,7 +231,11 @@ render()
  
  builds.sort((a,b)=>a.v.localeCompare(b.v,'en',{numeric:true})||Number(a.id)-Number(b.id))
  render()
- if(window.ktb?.core){loadCore();loadExtras();checkGame().then(initUpdates);setInterval(checkGame,1200)}
+ if(window.ktb?.core){
+  loadExtras()
+  if(managementOnly)initUpdates()
+  else{loadCore();checkGame().then(initUpdates);setInterval(checkGame,1200)}
+ }
  for(const b of builds.filter(b=>b.installed)){
   b.bytes=await window.ktb?.bytes?.(b.id)
   b.measured=true

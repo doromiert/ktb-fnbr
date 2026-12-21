@@ -2,7 +2,7 @@
 
 Play Chapter 1 private matches solo or with friends. KTB adds a Linux build manager, graphics presets, match controls, a CoreV2 bot patch and an optional Linux voice teammate. The host runs the game server and backend. **Friends only need Core Launcher and the exact same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Download the KTB desktop beta](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.3)** or read the [launcher setup and controls](desktop/README.md). Linux and Windows can launch games after the initial Core setup. The macOS apps support management only. The optional KTB bot changes require a separate server patch.
+**[Download the KTB desktop beta](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.4)** or read the [launcher setup and controls](desktop/README.md). Linux and Windows can launch games after the initial Core setup. The macOS apps support management only. The optional KTB bot changes require a separate server patch.
 
 This independent project has no affiliation with Epic Games. Supply your own game files. No Fortnite content, compiled game DLLs, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
 
@@ -16,7 +16,9 @@ This independent project has no affiliation with Epic Games. Supply your own gam
 
 ## Windows
 
-1. On Windows 10 or 11 x64, download [CoreLauncher.exe](https://github.com/PongooDev/Core-Launcher/releases/latest) and run it from a writable folder.
+On Windows 10 or 11 x64, use the KTB portable EXE to download and install a build directly. Windows needs no WSL, Proton or VM. If you already configured Core, close Core before using **Play** in KTB. For first-time setup, choose **Open folder** in the installation status and follow these steps.
+
+1. Download [CoreLauncher.exe](https://github.com/PongooDev/Core-Launcher/releases/latest) and run it from a writable folder.
 2. Choose a player name and the build folder containing both `Engine` and `FortniteGame`. For example, Season 3 v3.6 is CL-4019403. Compare changelists with your friend.
 3. For solo or hosting, select **Run my own backend**. To join, select **Connect to a friend's backend** and enter the host address. Press **Install**, then **Continue**.
 4. For a standard match, proceed to [host solo](#host-solo) or [join a host](#join-a-host). To use KTB bots, the host builds and selects the [patched DLLs](#build-the-host-patch) before starting a server.

@@ -99,3 +99,24 @@ test('Season tiles reflow while buttons, type and keyboard navigation stay usabl
  await p.evaluate(async()=>{window.ktb.core=async()=>null;await checkGame()})
  assert.equal(await p.locator('[data-act="play-4019403"]').count(),1)
 })
+
+test('Mac shows the Windows archive warning and opens installed files in Finder', {skip:!process.env.KTB_BROWSER},async t=>{
+ const {chromium}=require(process.env.KTB_PLAYWRIGHT||'playwright')
+ const browser=await chromium.launch({executablePath:process.env.KTB_BROWSER,args:['--disable-gpu']})
+ t.after(()=>browser.close())
+ const page=await browser.newPage()
+ page.setDefaultTimeout(2500)
+ await page.addInitScript(list=>{
+  window.ops=[]
+  window.ktb={platform:'darwin',library:async()=>list,bytes:async()=>42,
+   core:async(op,key)=>{window.ops.push([op,key]);return null}}
+ },require('../catalog.json').map(({s,id,v,size})=>({s,id,v,size,installed:id==='3724489',managed:true})))
+ await page.goto(pathToFileURL(path.resolve(__dirname,'index.html')).href)
+ const click=key=>page.locator('[data-act="'+key+'"]').first().click()
+ await click('reveal-3724489')
+ assert(await page.evaluate(()=>window.ops.some(([op,key])=>op==='reveal'&&key==='3724489')))
+ assert.equal(await page.locator('[data-act^="play-"]').count(),0)
+ await click('manage-1')
+ await click('version-3729133')
+ assert.match(await page.locator('dialog').textContent(),/Windows game/)
+})
