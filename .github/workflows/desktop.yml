@@ -1,0 +1,100 @@
+name: KTB desktop packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['desktop-v*']
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+      - 'flake.nix'
+      - 'catalog.json'
+      - 'launch-in-steam'
+      - 'manager.py'
+      - 'graphics.py'
+      - 'parallel.py'
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: bash desktop/build-host.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ktb-host
+          path: |
+            desktop/local/host/KtbHost.exe
+            desktop/local/host/LICENSE
+          if-no-files-found: error
+          retention-days: 1
+
+  packages:
+    needs: host
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+            pattern: '*.AppImage'
+          - os: windows-latest
+            target: windows
+            pattern: '*.exe'
+          - os: macos-latest
+            target: mac
+            pattern: '*.zip'
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      KTB_REQUIRE_HOST: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/packaging/package-lock.json
+      - uses: actions/download-artifact@v4
+        if: matrix.target != 'mac'
+        with:
+          name: ktb-host
+          path: desktop/local/host
+      - run: npm ci --prefix desktop/packaging --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix desktop run test:package
+      - run: npm --prefix desktop run package:${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ktb-${{ matrix.target }}
+          path: desktop/dist/release/${{ matrix.pattern }}
+          if-no-files-found: error
+
+  nix:
+    needs: host
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ktb-host
+          path: desktop/local/host
+      - uses: cachix/install-nix-action@v31
+      - run: |
+          KTB_HOST_DIR="$PWD/desktop/local/host" nix build .#ktb --impure --no-write-lock-file
+          test -x result/bin/ktb
+          test -x result/share/ktb/desktop/start-linux
+          test -s result/share/ktb/desktop/local/host/KtbHost.exe
+          test -s result/share/ktb/desktop/local/host/LICENSE

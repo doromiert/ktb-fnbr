@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Run the pinned Core scheduler with fake game processes and matchmaking.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+commit=$(sed -n 's/^commit=//p' build-host.sh)
+src=${KTB_LAUNCHER_SRC:?Set KTB_LAUNCHER_SRC to a Core Launcher checkout}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git -C "$src" archive "$commit" Directory.Build.props src/Core.Launcher.Hosting | tar -xf - -C "$work"
+mkdir "$work/test"
+cp tests/ServerOrder.cs "$work/test/"
+cp host/priority.patch "$work/"
+cd "$work"
+git apply priority.patch
+cat >test/test.csproj <<'PROJECT'
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../src/Core.Launcher.Hosting/Core.Launcher.Hosting.csproj"/></ItemGroup>
+</Project>
+PROJECT
+dotnet build test/test.csproj -p:RuntimeIdentifier=linux-x64 -p:EnableWindowsTargeting=true
+dotnet "$(find test/bin -name test.dll -print -quit)"

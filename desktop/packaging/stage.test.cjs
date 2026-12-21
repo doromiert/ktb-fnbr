@@ -1,0 +1,54 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { stage, source } = require('./stage.cjs')
+
+function fixture(t) {
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ktb-stage-'))
+  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}))
+  const root=path.join(temp,'src/app')
+  stage(source,path.join(temp,'src'),'darwin')
+  fs.copyFileSync(path.join(source,'desktop/package.json'),path.join(root,'desktop/package.json'))
+  const host=path.join(root,'desktop/local/host')
+  fs.mkdirSync(host,{recursive:true})
+  for (const file of ['KtbHost.exe','LICENSE','private.json','Core.dll']) fs.writeFileSync(path.join(host,file),file)
+  for (const file of ['desktop/local/athena.jpg','desktop/local/eliminations.html','desktop/local/1.jpg',
+    'desktop/local/Burbank.ttf','desktop/launcher.test.cjs','desktop/smoke.cjs','desktop/other.exe',
+    'settings.json','graphics.local.json']) fs.writeFileSync(path.join(root,file),'private fixture')
+  return {temp,root,host}
+}
+
+test('Package ships a real launcher directory without saved data or game assets',t=>{
+  const {temp,root} = fixture(t)
+  for (const platform of ['linux','win32','darwin']) {
+    const dest=path.join(temp,platform)
+    stage(root,dest,platform)
+    const app=path.join(dest,'app')
+    const manifest=JSON.parse(fs.readFileSync(path.join(app,'package.json'),'utf8'))
+    assert.equal(manifest.main,'desktop/main.cjs')
+    assert.ok(fs.existsSync(path.join(app,manifest.main)))
+    const files=fs.readdirSync(app,{recursive:true}).map(f=>f.replaceAll('\\','/'))
+    for (const f of ['catalog.json','launch-in-steam','manager.py','graphics.py','parallel.py',
+      'desktop/install.py','desktop/preload.cjs','desktop/art.json','desktop/assets/Anton-OFL.txt','desktop/index.html']) {
+      assert.ok(files.includes(f),f)
+    }
+    const scripts=fs.readdirSync(path.join(source,'desktop')).filter(f=>f.endsWith('.cjs')&&!f.endsWith('.test.cjs')&&f!=='smoke.cjs')
+    for (const f of scripts) assert.ok(files.includes('desktop/'+f),f)
+    if(process.platform!=='win32') fs.accessSync(path.join(app,'desktop/start-linux'),fs.constants.X_OK)
+    const local=files.filter(f=>f.startsWith('desktop/local/')).sort()
+    assert.deepEqual(local,platform==='darwin'?[]:['desktop/local/host','desktop/local/host/KtbHost.exe','desktop/local/host/LICENSE'])
+    assert.ok(!files.some(f=>/(?:^|\/)(?:settings\.json|graphics\.local\.json|smoke\.cjs|other\.exe|.*\.test\.cjs)$/.test(f)))
+    assert.equal(fs.readFileSync(path.join(dest,'resources/icon.png')).subarray(1,4).toString(),'PNG')
+  }
+})
+
+test('Refuse an incomplete host or a symlink to a private file',t=>{
+  const {temp,root,host}=fixture(t)
+  fs.unlinkSync(path.join(host,'LICENSE'))
+  assert.throws(()=>stage(root,path.join(temp,'missing'),'linux'),/LICENSE/)
+  if(process.platform==='win32') return
+  fs.symlinkSync(path.join(root,'settings.json'),path.join(host,'LICENSE'))
+  assert.throws(()=>stage(root,path.join(temp,'symlink'),'linux'),/regular file/)
+})

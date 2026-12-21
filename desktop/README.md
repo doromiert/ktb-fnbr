@@ -1,0 +1,70 @@
+# KTB desktop · beta-1
+
+For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
+
+Arrow keys or the D-pad move across seasons. Enter or A opens Play or Download. M or X opens Manage. Page Up and Page Down or the shoulder buttons switch tabs. Escape or B goes back. F11 or Alt+Enter toggles fullscreen.
+
+## Playing a match
+
+Run the initial Core setup for your platform and register your builds before using Play. KTB uses the selected build, account and hosting settings. The local Battle Royale slot starts before Save the World. On a backend that lists sessions, the launcher waits for the slot to register before opening the client. A stalled first boot gets one early retry after 60 seconds with Core’s default timeout. A remote connection or disabled hosting skips this wait. The footer shows startup progress.
+
+**Stop** appears on the active season when the beta session host is running. It closes the local client after confirmation. The host stays alive while other players finish. Sessions started with an older host need to be relaunched once before the card can control them.
+
+## Live features
+
+- Admin embeds the local Core dashboard at `http://127.0.0.1:5595/admin/`. Admin changes take effect on the running backend. The dashboard frame has no desktop IPC bridge.
+- Servers reads local sessions. A restart asks for confirmation, checks that the sessions are idle and targets the corresponding supervised Linux server processes. Core is responsible for replacing them.
+- Logs reads the last 256 KiB of a log and refreshes it periodically. Linux backend output comes from the user journal when available. Check copied text before sharing.
+- Profile and hosting saves update Core settings for the next start. A blank password preserves the current password. Core stores the password in its local settings file. Avoid editing the same settings concurrently in Core.
+- Manage edits Core build definitions. Remove from Core leaves files on disk. Individual Linux launch profiles are stored in the desktop app data directory. Gamescope window and output options apply when Gamescope is enabled. Play uses the packaged KTB session host and an existing Core installation. Configure the Core backend, builds and account before the first launch.
+
+Linux Install Manager runs the existing segmented downloader in a separate Python process. Python 3, curl, 7zz and bwrap must be available. The tool also checks `$KTB_HOME/zip-env/bin` and `$KTB_HOME/bubble-env/bin` for the local extraction helpers. Use community archives only when you trust their source and have permission to use them. The catalog checksum verifies download integrity. It cannot verify the publisher.
+
+Click the footer progress to pause a download. Resume or clear partial files in the season’s Install Manager. Desktop downloads use `$KTB_HOME/cache/desktop`, separate from web downloads. Keep only one manager active for the same build. After extraction, KTB registers the managed build in the existing Core settings. Reinstalling a known build preserves its launch options. If Core is missing or another folder is already assigned, the game files stay installed. Open the footer to retry registration or review the saved path in Manage. Deleting a build removes the entire managed folder, preserving Core settings and player accounts. Close that game and its servers before deleting. Unmanaged folders stay untouched.
+
+Use Match controls to read and update bot count, skill, aggression, team fill, health, shields and quest credit on the running local backend. Keep the default of 100 for a regular match. For an experimental larger match, set Bot limit to 101–300 and save before warmup. This sets the total number of humans and bots on the patched local KTB server. Solo, Duos and Squads keep their original team sizes. Lower per-mode overrides still apply. Return to 100 to clear the local override. See [large matches](../patches/README.md#experimental-large-matches). Servers can select the local backend or save a friend's `host:port` for the next launch. This does not open ports, configure a relay or change firewall rules. On Linux, Settings saves Gamescope graphics options for the next launch.
+
+KTB uses local season art when available. Otherwise it requests season artwork from Epic’s CDN and the [text-free Season 2 holiday artwork](https://wallpaper.dog/large/17116674.jpg) from a third-party mirror. The URLs are in `art.json`. Offline tiles still show the season and available actions. The release packages exclude local artwork, the map image and the Burbank font. The elimination map falls back to a coordinate grid. Anton and Source Sans include their OFL licenses in `assets`.
+
+Run `python3 -B install_test.py` and `node --test *.test.cjs` for temporary fixture tests. Set `KTB_BROWSER` to a headless Chromium binary and optionally `KTB_PLAYWRIGHT` to the Playwright module path to include the UI test. `./local/electron smoke.cjs` is a workstation integration check that opens a window, toggles fullscreen and reads local sessions, logs and the dashboard.
+
+## Desktop packages
+
+Use Node.js 24 and npm. Run these commands from the repository root. Packaging tools are pinned in `desktop/packaging/package-lock.json`. The output is in `desktop/dist/release/`. Packaging never publishes a release.
+
+```sh
+npm ci --prefix desktop/packaging --ignore-scripts
+npm --prefix desktop run test:package
+```
+
+For direct Play on Linux and Windows, install the .NET 10 SDK, Git, Bash and tar. Build the Windows session host first with `bash desktop/build-host.sh`. This compiles the hosting library at the pinned upstream revision and places the standalone helper and its license in `desktop/local/host/`. The Linux and Windows packagers include the pair when available. Set `KTB_REQUIRE_HOST=1` to fail a build if the helper is missing. Without it, the launcher can still manage an existing installation. No game, accounts, private fonts, logs or backend installation ship in these packages.
+
+| Platform | Build on that platform | Output |
+| --- | --- | --- |
+| Linux x86-64 | `npm --prefix desktop run package:linux` | AppImage |
+| Windows x64 | `npm --prefix desktop run package:windows` | Portable EXE |
+| macOS | `npm --prefix desktop run package:mac` | Separate Intel and Apple Silicon ZIPs containing KTB.app |
+
+The Windows executable is unsigned. macOS builds use an ad hoc signature and are not notarized. To cross-build macOS ZIPs from Linux, provide `rcodesign` from apple-codesign on PATH. The Linux build machine needs a conventional Linux runtime for the packager's helper programs. On NixOS you can run the npm packaging commands through `steam-run` or use the Nix flake directly. macOS supports management only. The Linux Install Manager requires the tools listed above. Linux gameplay uses your existing Steam, Proton, systemd user services and local runtime under `KTB_HOME`. Gamescope is optional. Run the AppImage with `--fullscreen` for Steam. GitHub artifacts may lose their executable bit, so run `chmod +x KTB-*.AppImage` in the download directory if necessary.
+
+### Nix on x86-64 Linux
+
+The [beta-1 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1/KTB-0.1.0-beta.1-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. ZenOS users can use the companion `ktb.zpkg` recipe from the same release.
+
+From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. Only KtbHost.exe and its license enter the package from that directory.
+
+```sh
+bash desktop/build-host.sh
+KTB_HOST_DIR="$PWD/desktop/local/host" nix build .#ktb --impure --no-write-lock-file
+./result/bin/ktb --fullscreen
+```
+
+The desktop GitHub Actions workflow runs on manual dispatch, `desktop-v*` tags and relevant pull requests. It compiles the Windows helper on Linux, builds the Nix package and uploads native desktop packages as workflow artifacts. It does not create GitHub Releases. Each package stages the runtime at `app/desktop` beside its parent catalog, Python modules and launch helper. Keeping them unpacked lets Python, Bash and Proton access regular files.
+
+To test Battle Royale startup order on Linux without launching a game, point `KTB_LAUNCHER_SRC` at a Core Launcher checkout containing the pinned revision and run `desktop/tests/server-order` with the .NET 10 SDK.
+
+## Elimination map
+
+Open Logs → Elimination map for a snapshot of recent matches. Reopen to refresh. Each aircraft departure starts a new timeline, even if the server log contains several rounds. The player name filter also matches eliminators. Coordinates are copied from logged deaths. The island overlay is approximate, using a fit to named landing spots. Logs without an identifiable season use the Season 3 reference. Human deaths appear when the server logs both a death location and a matching player elimination. Missing killers are left unattributed.
+
+The local background in `local/athena.jpg` is the [archived Chapter 1 Season 3 map](https://github.com/yaelbrinkert/fortnite-archives/tree/main/chapter_1/season_3/3_5_0) listed by [FNDB](https://fndb.gg/map/history/). Run `node deaths.cjs` to generate a private standalone report in `local/eliminations.html`. This file includes player names and match data. Keep it out of Git.

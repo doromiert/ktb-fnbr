@@ -1,0 +1,19 @@
+{
+  "name": "ktb-desktop",
+  "productName": "Kiedyś To Było",
+  "desktopName": "ktb.desktop",
+  "version": "0.1.0-beta.1",
+  "description": "KTB desktop launcher and local server manager",
+  "author": "KTB contributors",
+  "homepage": "https://github.com/doromiert/ktb-fnbr",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "stage": "node packaging/stage.cjs",
+    "test:package": "node --test packaging/stage.test.cjs",
+    "package:linux": "npm run stage -- linux && npm --prefix packaging run bundle -- --linux AppImage --x64",
+    "package:windows": "npm run stage -- win32 && npm --prefix packaging run bundle -- --win portable --x64",
+    "package:mac": "npm run stage -- darwin && npm --prefix packaging run bundle -- --mac zip --arm64 --x64"
+  }
+}

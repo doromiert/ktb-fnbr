@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eu
-printf "%s\n" "$DISPLAY" > .game-display
+printf "%s\n" "${DISPLAY:-}" > .game-display
 common="$STEAM_COMPAT_CLIENT_INSTALL_PATH/steamapps/common"
 # Wine 11 matches the image basename. Keep the launcher at its existing 192 DPI.
 if ! grep -Fiq '"FortniteClient-Win64-Shipping.exe"="HIGHDPIAWARE"' "$STEAM_COMPAT_DATA_PATH/pfx/user.reg"; then
@@ -8,4 +8,8 @@ if ! grep -Fiq '"FortniteClient-Win64-Shipping.exe"="HIGHDPIAWARE"' "$STEAM_COMP
 fi
 link="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/Chapter1"
 if [[ ! -e "$link" && ! -L "$link" ]]; then ln -s "$PWD/builds" "$link"; fi
+if [[ -n ${KTB_HOST:-} ]]; then
+ [[ -f "$KTB_HOST" && ${KTB_BUILD:-} =~ ^[0-9]+$ ]] || exit 2
+ exec "$KTB_PROTON" waitforexitandrun "$KTB_HOST" "$KTB_BUILD"
+fi
 exec "$KTB_PROTON" waitforexitandrun "$PWD/CoreLauncher.exe"

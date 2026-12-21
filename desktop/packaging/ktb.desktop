@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=KTB — Kiedyś To Było
+Comment=Launch Fortnite and manage local builds and servers
+Exec=ktb
+Icon=ktb
+StartupWMClass=ktb
+StartupNotify=true
+Terminal=false
+Categories=Game;
+Keywords=KTB;Fortnite;Battle Royale;

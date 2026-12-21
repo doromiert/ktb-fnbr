@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -eu
+desktop=$(cd "$(dirname "$0")" && pwd)
+cd "$KTB_HOME"
+if [[ ${1:-} == session ]]; then
+ # The direct session has no WPF window for the legacy Ctrl+Tab switcher.
+ if [[ -x ./voice/launch-service ]]; then
+  voice="fortnite-duo-voice-$$"
+  ./voice/launch-service "$voice" || echo 'Duos voice unavailable' >&2
+  trap 'systemctl --user stop "$voice" 2>/dev/null || true' EXIT
+ fi
+ runner=()
+ if [[ -x steam-env/bin/steam-run ]]; then runner=("$PWD/steam-env/bin/steam-run")
+ elif command -v steam-run >/dev/null; then runner=(steam-run); fi
+ "${runner[@]}" env HOME="$PWD/builds" bash "$desktop/../launch-in-steam"
+ exit
+fi
+export STEAM_COMPAT_DATA_PATH="$PWD/compat" DISABLE_GAMESCOPE_WSI=1
+if [[ $KTB_SCOPE == 0 ]]; then exec "$desktop/start-linux" session; fi
+scope=gamescope
+if [[ -x gamescope-env/bin/gamescope ]]; then scope="$PWD/gamescope-env/bin/gamescope"; fi
+profile=$(python3 - <<'PYTHON'
+import os, graphics, runpy
+profile = graphics.read()
+if os.environ.get('KTB_OUTPUT'):
+    profile['output'] = int(os.environ['KTB_OUTPUT'])
+graphics.validate(profile)
+graphics.read = lambda: profile
+runpy.run_path('restore-display.py')
+print(' '.join(graphics.gamescope(profile)))
+PYTHON
+)
+read -r -a graphics <<< "$profile"
+flags=()
+case "$KTB_DISPLAY" in
+ Fullscreen) flags=(-f);;
+ Borderless) flags=(-b);;
+ Windowed) ;;
+ *) exit 2;;
+esac
+exec "$scope" --backend wayland "${graphics[@]}" "${flags[@]}" -- "$desktop/start-linux" session

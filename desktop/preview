@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+if [[ -x ./local/electron ]]; then exec ./local/electron --ozone-platform=wayland "$PWD" "$@"; fi
+if command -v electron >/dev/null; then exec electron "$PWD" "$@"; fi
+if command -v nix >/dev/null; then exec nix shell nixpkgs#electron -c electron "$PWD" "$@"; fi
+echo 'Install Electron to run the desktop preview.' >&2
+exit 1

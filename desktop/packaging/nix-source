@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Build the Nix release with the same allowlist as the desktop packages.
+set -euo pipefail
+out=${1:-"$PWD"}
+mkdir -p "$out"
+out=$(realpath "$out")
+cd "$(dirname "$0")/../.."
+version=$(node -p "require('./desktop/package.json').version")
+name="KTB-$version-nix"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+KTB_REQUIRE_HOST=1 node -e '
+  const {stage,source}=require("./desktop/packaging/stage.cjs")
+  stage(source,process.argv[1],"linux",process.env.KTB_HOST_DIR)
+' "$work"
+mv "$work/app" "$work/$name"
+src="$work/$name"
+mv "$src/desktop/local/host" "$src/session-host"
+rmdir "$src/desktop/local"
+rm "$src/package.json"
+cp flake.nix "$src/"
+cp desktop/package.json "$src/desktop/"
+mkdir -p "$src/desktop/packaging"
+cp desktop/packaging/{ktb.desktop,icon.cjs,stage.cjs,package.nix} "$src/desktop/packaging/"
+tar --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' \
+  -C "$work" -cf - "$name" | gzip -n > "$out/$name.tar.gz"
+echo "$out/$name.tar.gz"

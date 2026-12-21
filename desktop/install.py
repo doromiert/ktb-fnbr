@@ -1,0 +1,92 @@
+"""One Linux desktop transfer. Only the trusted adjacent repository supplies code and URLs."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import sys
+import threading
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import manager
+
+
+def check_inactive(key, proc=Path('/proc')):
+    for entry in proc.iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            if entry.stat().st_uid != os.getuid():
+                continue
+            command = (entry/'cmdline').read_bytes().lower().replace(b'\\', b'/')
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        if b'fortniteclient-win64-shipping.exe' in command and ('/cl-' + key + '/').encode() in command:
+            raise RuntimeError('Close the running game and its servers before deleting this build.')
+
+
+def transfer(root, key, action, output, job, proc=Path('/proc')):
+    if key not in manager.items or not key.isdecimal() or action not in ('download', 'delete', 'clear'):
+        raise ValueError('Unknown build or action.')
+    root.mkdir(exist_ok=True, parents=True)
+    # The legacy web manager may be active. It never writes to the desktop staging area.
+    cache = root/'cache'/'desktop'
+    for folder in (root/'builds', root/'cache', cache):
+        if folder.is_symlink():
+            raise ValueError('Refusing to modify a linked builds or cache folder.')
+        folder.mkdir(exist_ok=True)
+    manager.root = root
+    manager.paths = lambda k: (root/'builds'/('CL-'+k), cache/(k+'.7z'), cache/(k+'.work'))
+    with (cache/'transfer.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError('Another KTB transfer is active.')
+        dest, archive, work = manager.paths(key)
+        parts = manager.pieces(archive)
+        if any(f.is_symlink() for f in (dest, archive, work, parts)):
+            raise ValueError('Unexpected symbolic link in transfer paths.')
+        if parts.is_dir() and any(not f.is_file() or f.is_symlink() for f in parts.iterdir()):
+            raise ValueError('Unexpected entry in transfer cache.')
+        if action == 'clear':
+            manager.clear(archive)
+            archive.unlink(missing_ok=True)
+            return
+        if action == 'delete':
+            marker = dest/'.chapter1-managed'
+            if marker.is_symlink() or not marker.is_file() or marker.read_text().strip() != key:
+                raise RuntimeError('Only KTB-managed installations can be deleted.')
+            check_inactive(key, proc)
+        else:
+            missing = [exe for exe in ('curl','bwrap','7zz') if not shutil.which(exe)]
+            if missing:
+                raise RuntimeError('Install the missing download tools: ' + ', '.join(missing))
+        thread = threading.Thread(target=manager.run, args=(key,action,job))
+        thread.start()
+        while thread.is_alive():
+            phase = job.get('phase')
+            if phase:
+                done = job['done'] if phase == 'Verifying' else manager.saved(archive)
+                output({'phase': phase, 'bytes': done, 'connections': job.get('connections',0)})
+            thread.join(0.35)
+        if job.get('error'):
+            raise RuntimeError(job['error'])
+        if action == 'download' and not manager.valid(dest) and not job['stop']:
+            raise RuntimeError('No valid build was installed.')
+
+
+if __name__ == '__main__':
+    def emit(msg):
+        print(json.dumps(msg), flush=True)
+    job = dict(phase='Starting', done=0, stop=False)
+    signal.signal(signal.SIGTERM, lambda *_: job.update(stop=True))
+    try:
+        base, key, action = sys.argv[1:]
+        root = Path(base).resolve()
+        transfer(root, key, action, emit, job)
+        installed = manager.valid(manager.paths(key)[0])
+        emit(dict(complete=True, paused=bool(job['stop'] and not installed), installed=installed))
+    except Exception as error:
+        emit(dict(error=str(error)))
+        sys.exit(1)

@@ -1,0 +1,11 @@
+--- a/src/Core.Launcher.Hosting/Servers/ServerPlan.cs
++++ b/src/Core.Launcher.Hosting/Servers/ServerPlan.cs
+@@ -42,7 +42,7 @@
+         plan.AddRange(Enumerable.Repeat(new ServerAssignment(name, false), settings.Servers.Instances));
+         if (selected is not null && KnownBuilds.HasBattleRoyale(selected.Changelist))
+         {
+-            plan.AddRange(Enumerable.Repeat(new ServerAssignment(name, true), settings.Servers.BattleRoyaleInstances));
++            plan.InsertRange(0, Enumerable.Repeat(new ServerAssignment(name, true), settings.Servers.BattleRoyaleInstances));
+         }
+ 
+         plan.AddRange(KnownBuilds.HostedPlaylistServers(settings.Servers, selected).Select(playlist => new ServerAssignment(name, true, playlist)));

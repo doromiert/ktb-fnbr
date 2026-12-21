@@ -1,0 +1,10 @@
+{
+  "name": "ktb-packaging",
+  "private": true,
+  "scripts": {
+    "bundle": "electron-builder --config builder.cjs --publish never"
+  },
+  "devDependencies": {
+    "electron-builder": "26.18.0"
+  }
+}
