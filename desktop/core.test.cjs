@@ -16,7 +16,8 @@ test('Core preferences, log redaction and local-only operations in an isolated i
  await fs.writeFile(path.join(root,'Logs','Launcher.log'),'Server 1: started (pid 42)\n-AUTH_PASSWORD=placeholder')
  let handler
  const load=Module._load
- const electron={app:{getPath:()=>root},ipcMain:{handle:(_,fn)=>handler=fn}}
+ const opened=[]
+ const electron={app:{getPath:()=>root},ipcMain:{handle:(_,fn)=>handler=fn},shell:{openPath:async dir=>{opened.push(dir);return ''}}}
  try{
   Module._load=(key,...args)=>key==='electron'?electron:load(key,...args)
   require('./core.cjs')({webContents:{mainFrame:'app'}})
@@ -27,6 +28,15 @@ test('Core preferences, log redaction and local-only operations in an isolated i
  assert(!(await call('log','Launcher')).includes('placeholder'))
  assert.deepEqual(await call('sources'),['Launcher','Backend','Server 1'])
  await assert.rejects(handler({senderFrame:'admin'},'config'))
+ assert.equal(await call('open-installs','../other'),true)
+ assert((await fs.stat(path.join(root,'builds'))).isDirectory())
+ const info=await call('transfer-info','4019403')
+ assert.deepEqual(info,{source:'archive.org',cache:path.join(root,'cache','desktop'),install:path.join(root,'builds','CL-4019403')})
+ await fs.mkdir(info.cache,{recursive:true})
+ assert.equal(await call('open-cache'),true)
+ assert((await call('reveal','../other')).error)
+ assert((await call('transfer-info','../other')).error)
+ assert.deepEqual(opened,[path.join(root,'builds'),info.cache])
  assert((await save('servers',{br:30,stw:1})).error)
  await save('servers',{br:2,stw:0,idle:true,hosting:true})
  await save('profile',{name:'tester2',password:''})

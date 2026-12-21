@@ -28,6 +28,8 @@ test('Package ships a real launcher directory without saved data or game assets'
     const app=path.join(dest,'app')
     const manifest=JSON.parse(fs.readFileSync(path.join(app,'package.json'),'utf8'))
     assert.equal(manifest.main,'desktop/main.cjs')
+    const beta=manifest.version.split('-beta.')[1]
+    if(beta)assert.ok(fs.readFileSync(path.join(app,'desktop/index.html'),'utf8').includes('>KTB BETA '+beta+'<'))
     assert.ok(fs.existsSync(path.join(app,manifest.main)))
     const files=fs.readdirSync(app,{recursive:true}).map(f=>f.replaceAll('\\','/'))
     for (const f of ['catalog.json','launch-in-steam','manager.py','graphics.py','parallel.py',

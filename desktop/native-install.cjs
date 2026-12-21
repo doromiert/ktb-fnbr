@@ -1,8 +1,7 @@
 // Windows and macOS use Electron's Node runtime and an OS-native 7-Zip binary.
 // Never accept URLs, checksums, commands or destination paths from the renderer.
 const fs=require('node:fs/promises')
-const {createReadStream,createWriteStream}=require('node:fs')
-const {pipeline}=require('node:stream/promises')
+const {createReadStream}=require('node:fs')
 const {spawn,execFile}=require('node:child_process')
 const {promisify}=require('node:util')
 const {createHash}=require('node:crypto')
@@ -24,45 +23,121 @@ async function space(dir,needed){
  const s=await fs.statfs(dir)
  if(s.bavail*s.bsize<needed)throw Error('Free up space for download and extraction.')
 }
-async function download(file,b,signal,report,request=fetch){
- for(let attempt=0;;attempt++){
-  signal.throwIfAborted()
-  let n=(await stat(file))?.size||0
-  if(n===b.size)return
-  if(n>b.size)throw Error('Invalid partial download. Clear it and retry.')
-  report({phase:'Downloading',bytes:n})
-  const timeout=new AbortController()
-  let timer
-  const touch=()=>{clearTimeout(timer);timer=setTimeout(()=>timeout.abort(),45000)}
-  touch()
-  try{
-   const response=await request(b.url,{signal:AbortSignal.any([signal,timeout.signal]),
-    headers:{'Accept-Encoding':'identity',...(n?{Range:'bytes='+n+'-'}:{})}})
-   if(response.url && !response.url.startsWith('https:'))throw Error('Insecure archive redirect.')
-   if(n ? response.status!==206 || response.headers.get('content-range')!=='bytes '+n+'-'+(b.size-1)+'/'+b.size : response.status!==200)
-    throw Error(n?'Server did not resume the archive at the requested offset.':'Archive returned HTTP '+response.status+'.')
-   const length=response.headers.get('content-length')
-   if(length!==null&&Number(length)!==b.size-n)throw Error('Archive size differs from the catalog.')
-   let last=0
-   await pipeline(response.body,async function* (source){
-    for await(const chunk of source){
-     touch()
-     n+=chunk.length
-     if(n>b.size)throw Error('Archive exceeds catalog size.')
-     if(Date.now()-last>=250){report({phase:'Downloading',bytes:n});last=Date.now()}
-     yield chunk
-    }
-   },createWriteStream(file,{flags:'a',mode:0o600}),{signal})
-   if(n===b.size)return
-   throw Error('Incomplete download.')
-  }catch(e){
-   timeout.abort()
-   signal.throwIfAborted()
-   if(attempt===3)throw Error(e.message+' Resume to retry.')
-   report({phase:'Retrying download',bytes:n})
-   await wait(1000*(attempt+1),undefined,{signal})
-  }finally{clearTimeout(timer)}
+// The archive may be sparse. Keep an atomic list of missing [start,end)
+// intervals until all writes finish, including when paused or retried.
+async function download(file,b,signal,report,request=fetch,connections=8,checkSpace=false){
+ if(!Number.isSafeInteger(connections)||connections<1)throw Error('Invalid connection count.')
+ signal.throwIfAborted()
+ const meta=file+'.ranges',saved=await stat(meta),size=(await stat(file))?.size||0
+ if(saved&&(!saved.isFile()||saved.nlink!==1))throw Error('Unexpected range metadata.')
+ if(size>b.size)throw Error('Invalid partial download. Clear it and retry.')
+ const ranges=saved?JSON.parse(await fs.readFile(meta,'utf8')):[[size,b.size]]
+ const invalid=()=>Error('Invalid download ranges. Clear the transfer and retry.')
+ if(!Array.isArray(ranges))throw invalid()
+ let from=0,bytes=b.size
+ for(const range of ranges){
+  if(!Array.isArray(range)||range.length!==2)throw invalid()
+  const [start,end]=range
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<from||end<start||end>b.size)throw invalid()
+  bytes-=end-start
+  from=end
  }
+ if(bytes>size)throw invalid()
+ if(bytes===b.size){await fs.rm(meta,{force:true});return}
+ // Only schedule useful work. A very large preference must never allocate
+ // an array or a thread per requested connection for a small download.
+ const remaining=b.size-bytes
+ if(checkSpace)await space(p.dirname(file),remaining+256*1024**2)
+ const count=Math.min(connections,Math.ceil(remaining/2**20))
+ const span=Math.ceil(remaining/count),parts=[]
+ for(const [start,end] of ranges){
+  for(let i=start;i<end;i+=span)parts.push([i,Math.min(end,i+span)])
+ }
+ const output=await fs.open(file,size?'r+':'w+',0o600)
+ const stop=new AbortController(),cancel=AbortSignal.any([signal,stop.signal])
+ let next=0,last=0,active=0
+ async function checkpoint(){
+  const pending=JSON.stringify(parts.filter(([a,z])=>a<z))
+  await output.sync()
+  await fs.rm(meta+'.tmp',{force:true})
+  await fs.writeFile(meta+'.tmp',pending,{flag:'wx',mode:0o600})
+  await fs.rename(meta+'.tmp',meta)
+ }
+ function progress(phase='Downloading'){
+  last=Date.now()
+  report({phase,bytes,connections:active})
+ }
+ async function fetchPart(part){
+  const end=part[1]
+  for(let attempt=0;part[0]<end;attempt++){
+   cancel.throwIfAborted()
+   const start=part[0],ranged=start>0||end<b.size
+   const timeout=new AbortController()
+   let timer
+   const touch=()=>{clearTimeout(timer);timer=setTimeout(()=>timeout.abort(),45000)}
+   touch()
+   try{
+    const headers={'Accept-Encoding':'identity'}
+    if(ranged)headers.Range='bytes='+start+'-'+(end===b.size?'':end-1)
+    const response=await request(b.url,{signal:AbortSignal.any([cancel,timeout.signal]),headers})
+    if(response.url&&!response.url.startsWith('https:'))throw Error('Insecure archive redirect.')
+    if(ranged&&response.status===200)throw Object.assign(Error('Server ignored byte ranges.'),{noRange:true})
+    if(ranged?response.status!==206||response.headers.get('content-range')!=='bytes '+start+'-'+(end-1)+'/'+b.size:response.status!==200)
+     throw Error('Unexpected archive response (HTTP '+response.status+').')
+    const length=response.headers.get('content-length')
+    if(length!==null&&Number(length)!==end-start)throw Error('Archive size differs from the catalog.')
+    for await(const chunk of response.body){
+     cancel.throwIfAborted()
+     touch()
+     if(part[0]+chunk.length>end)throw Error('Archive exceeds requested range.')
+     let offset=0
+     while(offset<chunk.length){
+      const {bytesWritten}=await output.write(chunk,offset,chunk.length-offset,part[0])
+      if(!bytesWritten)throw Error('Could not write download.')
+      part[0]+=bytesWritten
+      offset+=bytesWritten
+      bytes+=bytesWritten
+     }
+     if(Date.now()-last>=250)progress()
+    }
+    if(part[0]!==end)throw Error('Incomplete download.')
+   }catch(e){
+    timeout.abort()
+    cancel.throwIfAborted()
+    if(e.noRange||attempt===3||part[0]===end)throw e
+    progress('Retrying download')
+    await wait(1000*(attempt+1),undefined,{signal:cancel})
+   }finally{clearTimeout(timer)}
+  }
+ }
+ async function worker(){
+  active++
+  try{
+   while(next<parts.length)await fetchPart(parts[next++])
+  }catch(e){if(!stop.signal.aborted)stop.abort(e)}
+  finally{active--}
+ }
+ let fallback=false
+ try{
+  await checkpoint()
+  const workers=[]
+  for(let i=0;i<count&&next<parts.length&&!cancel.aborted;i++){
+   workers.push(worker())
+   if(i>=8)await wait(15)
+  }
+  progress()
+  await Promise.all(workers)
+  if(cancel.aborted){
+   await checkpoint()
+   signal.throwIfAborted()
+   if(!stop.signal.reason.noRange||size||count===1)throw stop.signal.reason
+   // A server without range support can only restart from byte zero.
+   await output.truncate(0)
+   fallback=true
+  }
+  await fs.rm(meta,{force:true})
+ }finally{await output.close()}
+ if(fallback)return download(file,b,signal,report,request,1)
 }
 async function verify(file,b,signal,report){
  const hash=createHash('sha1')
@@ -140,7 +215,7 @@ async function checkWindowsIdle(){
  const {stdout}=await promisify(execFile)(p.join(process.env.SystemRoot,'System32','tasklist.exe'),['/FO','CSV','/NH'],{windowsHide:true,timeout:6000,maxBuffer:8*1024**2})
  if(/^"(?:KtbHost|FortniteClient-Win64-Shipping)\.exe"/im.test(stdout))throw Error('Close the running game and its servers before deleting a build.')
 }
-async function install({root,b,op,tool,signal,report,request,idle=checkWindowsIdle,platform=process.platform}){
+async function install({root,b,op,tool,signal,report,request,connections=8,idle=checkWindowsIdle,platform=process.platform}){
  const key=b.id
  if(!/^\d+$/.test(key)||!['download','clear','delete'].includes(op))throw Error('Unknown transfer.')
  const builds=p.join(root,'builds'),cache=p.join(root,'cache','desktop')
@@ -155,7 +230,10 @@ async function install({root,b,op,tool,signal,report,request,idle=checkWindowsId
  try{
   const a=await stat(file),dir=await stat(dest)
   if(a&&(!a.isFile()||a.nlink!==1)||dir&&!dir.isDirectory())throw Error('Unexpected link in transfer paths.')
-  if(op==='clear'){await fs.rm(file,{force:true});return}
+  async function clearDownload(){
+   for(const suffix of ['.ranges.tmp','.ranges',''])await fs.rm(file+suffix,{force:true})
+  }
+  if(op==='clear'){await clearDownload();return}
   if(op==='delete'){
    const marker=p.join(dest,'.chapter1-managed')
    if(!(await stat(marker))?.isFile()||(await fs.readFile(marker,'utf8')).trim()!==key)
@@ -163,13 +241,12 @@ async function install({root,b,op,tool,signal,report,request,idle=checkWindowsId
    if(platform==='win32')await idle()
    report({phase:'Deleting'})
    await fs.rm(dest,{recursive:true,maxRetries:2})
-   await fs.rm(file,{force:true})
+   await clearDownload()
    return
   }
   if(dir)throw Error('Build folder already exists.')
   await fs.access(tool,fs.constants.X_OK).catch(()=>{throw Error('Native extractor missing. Install the complete KTB package.')})
-  await space(cache,b.size-(a?.size||0)+256*1024**2)
-  await download(file,b,signal,report,request)
+  await download(file,b,signal,report,request,connections,true)
   await verify(file,b,signal,report)
   const work=await fs.mkdtemp(p.join(builds,'.ktb-'+key+'-'))
   try{
@@ -188,10 +265,10 @@ async function install({root,b,op,tool,signal,report,request,idle=checkWindowsId
 if(parentPort&&workerData?.ktbTransfer){
  const controller=new AbortController()
  parentPort.on('message',()=>controller.abort())
- const {root,key,op,resources}=workerData
+ const {root,key,op,resources,connections}=workerData
  const report=msg=>parentPort.postMessage(msg)
  const tool=p.join(resources,'ktb-tools',process.platform==='win32'?'7za.exe':'7zz')
- install({root,b:catalog.find(x=>x.id===key),op,tool,signal:controller.signal,report})
+ install({root,connections,b:catalog.find(x=>x.id===key),op,tool,signal:controller.signal,report})
   .then(()=>report({complete:true}),e=>report(controller.signal.aborted?{complete:true,paused:true}:{error:e.message}))
   .finally(()=>parentPort.close())
 }

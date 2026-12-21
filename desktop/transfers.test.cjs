@@ -40,8 +40,12 @@ test('Prevent simultaneous jobs, deliver progress and pause a fake worker',async
  let signal=null
  child.kill=s=>{signal=s}
  const events=new EventEmitter()
- const jobs=transfers(root,m=>events.emit('progress',m),()=>child)
- jobs.action('download',key)
+ const jobs=transfers(root,m=>events.emit('progress',m),(cmd,args)=>{
+  assert.equal(args.at(-1),'64')
+  return child
+ })
+ for(const value of [0,-1,'2',2.5,NaN,Infinity])assert.throws(()=>jobs.action('download',key,value),/whole number/)
+ jobs.action('download',key,64)
  assert.throws(()=>jobs.action('download',key),/Finish/)
  assert.throws(()=>jobs.action('pause','3729133'),/No matching/)
  const ready=once(events,'progress')

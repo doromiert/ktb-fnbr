@@ -130,10 +130,20 @@ module.exports=(win,protonPaths,transfers)=>{
      return local?null:url
     }))
     case 'graphics':return process.platform==='linux'?await require('./graphics.cjs').graphics(root,arg):null
-    case 'reveal':{
-     if(!require('../catalog.json').some(b=>b.id===arg))throw Error('Unknown build.')
-     const dir=p.join(root,'builds','CL-'+arg)
-     if(!(await fs.lstat(dir)).isDirectory())throw Error('Build folder missing.')
+    case 'transfer-info':{
+     const build=require('../catalog.json').find(b=>b.id===arg)
+     if(!build)throw Error('Unknown build.')
+     return {source:new URL(build.url).hostname,cache:p.join(root,'cache','desktop'),install:p.join(root,'builds','CL-'+build.id)}
+    }
+    case 'open-installs':case 'open-cache':case 'reveal':{
+     let dir=p.join(root,'builds')
+     if(op==='reveal'){
+      if(!require('../catalog.json').some(b=>b.id===arg))throw Error('Unknown build.')
+      dir=p.join(dir,'CL-'+arg)
+     }else if(op==='open-cache')dir=p.join(root,'cache','desktop')
+     else await fs.mkdir(dir,{recursive:true})
+     const folder=await fs.lstat(dir).catch(e=>{if(e.code!=='ENOENT')throw e})
+     if(!folder?.isDirectory())throw Error(op==='open-cache'?'Download folder unavailable.':'Build folder missing.')
      const error=await shell.openPath(dir)
      if(error)throw Error(error)
      return true

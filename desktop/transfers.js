@@ -1,5 +1,25 @@
 let job=null, samples=[]
 const downloadStatus=document.getElementById('transfer')
+function downloadConnections(){
+ const value=Number(localStorage.getItem('downloadConnections'))
+ return Number.isSafeInteger(value)&&value>0?value:8
+}
+function downloadSettings(){
+ return cap('Downloads')+'<div class="setting"><label for="download-connections">Parallel connections</label>'+
+  '<input id="download-connections" type="number" min="1" step="1" value="'+downloadConnections()+'" aria-describedby="connection-help"></div>'+
+  '<p id="connection-help" class="match-note">Default 8. Changes apply when you start or resume a download. Use 1 for a single connection.</p>'
+}
+document.addEventListener('change',e=>{
+ const field=e.target
+ if(field.id!=='download-connections')return
+ const value=field.valueAsNumber
+ if(!Number.isSafeInteger(value)||value<1){
+  field.value=downloadConnections()
+  return notify('Use a positive whole number of connections.')
+ }
+ localStorage.setItem('downloadConnections',String(value))
+ notify('Download connections saved.')
+})
 function installRow(b,current){
  const pending=job?.key===b.id
  const size=b.installed?b.bytes==null?(b.measured?'Unknown':'Measuring…'):gb(b.bytes):gb(b.size)
@@ -25,6 +45,7 @@ function paintTransfer(message){
  if(['Downloading','Verifying'].includes(message.phase)){
   detail=' · '+Math.min(100,100*bytes/b.size).toFixed(1)+'%'
   if(message.phase==='Downloading'){
+   if(message.connections)detail+=' · '+message.connections+(message.connections===1?' connection':' connections')
    const now=performance.now()
    samples.push({now,bytes})
    if(samples.length>12)samples.shift()
@@ -41,14 +62,14 @@ async function startTransfer(op,id){
  if(op!=='pause'){
   if(job)return notify('Finish the current transfer first.')
   samples=[]
-  job={op,key:id}
+  job={op,key:id,connections:downloadConnections()}
   dialog.close()
   paintTransfer({...job,phase:'Starting…'})
  }else{
   paintTransfer({...job,phase:'Pausing…'})
  }
  try{
-  const result=await window.ktb.transfer(op,id)
+  const result=await window.ktb.transfer(op,id,job.connections)
   if(result.error)throw Error(result.error)
  }catch(e){
   if(op!=='pause'){job=null;downloadStatus.hidden=true}
@@ -119,5 +140,16 @@ function transferDetail(){
   if(b)return show('Installed · Core setup','<p>'+title(b.s)+' · v'+b.v+'</p><p>'+esc(downloadStatus.dataset.error)+'</p>'+act('reveal-'+id,'Open folder','blue')+act('register-'+id,'Retry registration','blue')+act('manage-'+b.s,'Manage','blue'))
   return show('Transfer failed','<p>'+esc(downloadStatus.dataset.error)+'</p>'+act('season-'+downloadStatus.dataset.season,'Back to builds','blue'))
  }
- show('Build transfer','<p id="job-detail">'+esc(downloadStatus.textContent)+'</p>'+(job.op==='download'&&!job.registering?act('pause-'+job.key,'Pause download','blue'):'')+act('dismiss','Close','blue'))
+ const downloading=job.op==='download'
+ const locations=downloading?'<div class="transfer-paths">Checking folders…</div>':''
+ show('Build transfer','<p id="job-detail">'+esc(downloadStatus.textContent)+'</p>'+locations+(downloading&&!job.registering?act('pause-'+job.key,'Pause download','blue'):'')+act('dismiss','Close','blue'))
+ if(downloading){
+  const panel=$('.transfer-paths')
+  core('transfer-info',job.key).then(info=>{
+   panel.innerHTML='<div>Source <strong>'+esc(info.source)+'</strong></div>'+
+    '<div>Download folder<span>'+esc(info.cache)+'</span></div>'+
+    '<div>Install location<span>'+esc(info.install)+'</span></div>'+
+    '<div class="row">'+act('open-cache','Open download folder','add')+act('open-installs','Open installs folder','add')+'</div>'
+  }).catch(e=>panel.textContent=e.message)
+ }
 }

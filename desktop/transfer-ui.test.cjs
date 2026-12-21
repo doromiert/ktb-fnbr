@@ -24,6 +24,28 @@ test('Install manager sends only confirmed requests and reflects pause, resume, 
  const click=key=>p.locator('[data-act="'+key+'"]').first().click()
  const id='3724489'
  const send=message=>p.evaluate(msg=>window.progress(msg),{key:id,op:'download',...message})
+ await p.evaluate(()=>{
+  window.folders=[]
+  window.ktb.core=async op=>{
+   if(op==='transfer-info')return {source:'archive.org',cache:'/games/cache/desktop',install:'/games/builds/CL-3724489'}
+   if(op.startsWith('open-')){
+    window.folders.push(op)
+    if(window.folders.length===1)return new Promise(resolve=>{window.finishOpen=resolve})
+    return true
+   }
+   return null
+  }
+ })
+ await p.locator('.tile').first().focus()
+ await p.keyboard.press('ArrowUp')
+ assert.equal(await p.evaluate(()=>document.activeElement.dataset.act),'open-installs')
+ const start=await p.evaluate(()=>performance.now())
+ await p.keyboard.press('Enter')
+ assert.equal(await p.locator('#toast').textContent(),'Opening folder…')
+ assert.ok(await p.evaluate(()=>performance.now())-start<400)
+ await p.keyboard.press('ArrowDown')
+ assert(await p.locator('.tile').first().evaluate(el=>el===document.activeElement))
+ await p.evaluate(()=>window.finishOpen(true))
  await click('season-1')
  await click('version-'+id)
  assert.deepEqual(await p.evaluate(()=>window.ops),[])
@@ -31,6 +53,10 @@ test('Install manager sends only confirmed requests and reflects pause, resume, 
  await send({phase:'Downloading',bytes:100})
  assert.match(await p.locator('#transfer').textContent(),/Downloading/)
  await click('transfer')
+ assert.match(await p.locator('.transfer-paths').textContent(),/archive\.org.*cache\/desktop.*builds\/CL-3724489/)
+ await click('open-cache')
+ await p.locator('dialog [data-act="open-installs"]').click()
+ assert.deepEqual(await p.evaluate(()=>window.folders),['open-installs','open-cache','open-installs'])
  await click('pause-'+id)
  await send({finished:true,partial:true,paused:true})
  assert.equal(await p.locator('[data-act="version-'+id+'"]').textContent(),'Resume')
@@ -69,7 +95,7 @@ test('Season tiles reflow while buttons, type and keyboard navigation stay usabl
     const el=document.querySelector(selector)
     return [getComputedStyle(el).fontSize,el.offsetHeight]
    })
-   const overflow=[...document.querySelectorAll('nav,main,.tile,.actions,.actions button')].filter(el=>el.scrollWidth>el.clientWidth+1)
+   const overflow=[...document.querySelectorAll('nav,main,.library-actions,.library>.row,.tile,.actions,.actions button')].filter(el=>el.scrollWidth>el.clientWidth+1)
    return {cols:getComputedStyle(tiles).gridTemplateColumns.split(' ').length,tileHeight:document.querySelector('.tile').offsetHeight,sizes,overflow:overflow.map(el=>el.className)}
   })
   scale??=result.sizes
@@ -119,4 +145,36 @@ test('Mac shows the Windows archive warning and opens installed files in Finder'
  await click('manage-1')
  await click('version-3729133')
  assert.match(await page.locator('dialog').textContent(),/Windows game/)
+})
+
+test('Download connections persist without a fixed maximum and reach the next transfer', {skip:!process.env.KTB_BROWSER},async t=>{
+ const {chromium}=require(process.env.KTB_PLAYWRIGHT||'playwright')
+ const browser=await chromium.launch({executablePath:process.env.KTB_BROWSER,args:['--disable-gpu']})
+ t.after(()=>browser.close())
+ const page=await browser.newPage({viewport:{width:760,height:490}})
+ page.setDefaultTimeout(2500)
+ await page.addInitScript(list=>{
+  window.ktb={platform:'win32',library:async()=>list,transfer:async(...args)=>{window.requested=args;return {accepted:true}}}
+ },require('../catalog.json'))
+ await page.goto(pathToFileURL(path.resolve(__dirname,'index.html')).href)
+ const click=key=>page.locator('[data-act="'+key+'"]').first().click()
+ const field=page.locator('#download-connections')
+ await click('settings')
+ assert.equal(await field.inputValue(),'8')
+ assert.equal(await field.getAttribute('max'),null)
+ for(const value of ['0','-1','1.5','']){
+  await field.fill(value)
+  await field.blur()
+  assert.equal(await field.inputValue(),'8')
+ }
+ await field.fill('128')
+ await field.blur()
+ await page.reload()
+ await click('settings')
+ assert.equal(await field.inputValue(),'128')
+ await click('seasons')
+ await click('season-1')
+ await click('version-3724489')
+ await click('start-download-3724489')
+ assert.deepEqual(await page.evaluate(()=>window.requested),['download','3724489',128])
 })

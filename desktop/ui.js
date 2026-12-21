@@ -132,7 +132,8 @@ function library(){
   const actions=b?act('manage-'+n,'Manage','blue')+act(...buttonState(b),'play',b.id):act('season-'+n,icon('download')+' DOWNLOAD','play')
   return '<article class="tile" tabindex="0" style="--season-hue:'+(n*31+160)+'"><img alt="" referrerpolicy="no-referrer" src="'+art(n)+'"><div class="text"><h3>'+title(n)+'</h3>'+available+(b?'<div class="row"><span>v'+b.v+'</span>'+ready+'</div>':'')+'</div><div class="actions">'+actions+'</div></article>'
  }).join('')
- return '<section class="page library">'+heading('Chapter 1',managementOnly?'':act('add-build','+ Add local build','add'))+'<div class="tiles">'+tiles+'</div></section>'
+ const actions=act('open-installs','Open installs folder','add')+(managementOnly?'':act('add-build','+ Add local build','add'))
+ return '<section class="page library">'+heading('Chapter 1','<div class="row library-actions">'+actions+'</div>')+'<div class="tiles">'+tiles+'</div></section>'
 }
 function formPage(name,content){return '<section class="page settings">'+heading(name)+'<div class="form">'+content+'</div></section>'}
 function render(){
@@ -144,7 +145,7 @@ function render(){
  servers,
  matchPage,
  logsPage,adminPage,
- ()=>formPage('Settings',graphicsPanel()+cap('Launcher')+act('full',icon('full')+'Toggle Fullscreen','blue')+
+ ()=>formPage('Settings',downloadSettings()+graphicsPanel()+cap('Launcher')+act('full',icon('full')+'Toggle Fullscreen','blue')+
    (installedVersion?act('check-updates',checkingUpdate?'Checking GitHub…':'Check for updates','blue') : ''))
  ][page]()
  main.scrollTop=0
@@ -184,6 +185,10 @@ function run(a){
  if(['full','close','min','maximize'].includes(a)){if(window.ktb)ktb.window(a);else if(a==='full')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();return}
  if(a==='back'){if(dialog.open)dialog.close();else if(page)run('seasons');else show('Exit launcher?','<p>Close the launcher?</p>'+act('close','Exit','blue')+act('dismiss','Cancel','blue'));return}
  if(a==='dismiss'){dialog.close();return}
+ if(a==='open-installs'||a==='open-cache'){
+  notify('Opening folder…')
+  return core(a).then(()=>{if($('#toast').textContent==='Opening folder…')notify('')}).catch(e=>notify(e.message))
+ }
  if(a==='add-build'){
   return show('Add local build','<div class="setting"><label for="import-id">Version</label><select id="import-id">'+builds.map(b=>'<option value="'+b.id+'">'+title(b.s)+' · v'+b.v+' · CL '+b.id+'</option>').join('')+'</select></div>'+act('import-build','Configure build','blue'))
  }
@@ -273,9 +278,16 @@ function navigate(key){
  }
  if(!dialog.open&&!page){
   const tiles=[...document.querySelectorAll('.tile')]
+  const actions=[...document.querySelectorAll('.library-actions button')]
+  if(actions.includes(focus)){
+   if(key==='Down')return tiles[0]?.focus()
+   if(key==='Left'||key==='Right')actions[actions.indexOf(focus)+(key==='Left'?-1:1)]?.focus()
+   return
+  }
   if(!tile)return tiles[0]?.focus()
   const cols=getComputedStyle($('.tiles')).gridTemplateColumns.split(' ').length
   const i=tiles.indexOf(tile),next=i+({Left:-1,Right:1,Up:-cols,Down:cols}[key])
+  if(key==='Up'&&next<0)return actions[0]?.focus()
   tiles[next]?.focus()
   return
  }

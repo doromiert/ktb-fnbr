@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.4
+# KTB desktop · beta-1.5
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -26,7 +26,11 @@ Run the initial Core setup for your platform and register your builds before usi
 
 Windows and macOS package their own 7-Zip extractor, license and corresponding source in `resources/ktb-tools`. Packaging fetches pinned [7-Zip 26.06 archives](https://github.com/ip7z/7zip/releases/tag/26.06) and checks their SHA-256 digests. For offline packaging set `KTB_7ZIP_ARCHIVES` to a directory containing those upstream archives. Installed game files default to `~/Games/Fortnite-S1/builds/CL-<number>` on every platform.
 
-**Linux** runs the existing segmented downloader in a separate Python process. Python 3, curl, 7zz and bwrap must be available. The tool also checks `$KTB_HOME/zip-env/bin` and `$KTB_HOME/bubble-env/bin` for the local extraction helpers. Use community archives only when you trust their source and have permission to use them. The catalog checksum verifies download integrity. It cannot verify the publisher.
+**Settings → Downloads → Parallel connections** applies to Windows, macOS and Linux. The default is 8. Enter a positive whole number with no fixed launcher maximum. Use 1 for sequential downloads. Pause and resume to apply a change to an active download. KTB reuses saved data and verifies the assembled archive. Actual concurrency depends on remaining work, system resources and server support. More connections may not improve throughput.
+
+**Linux** requires Python 3, curl, 7zz and bwrap. The tool also checks `$KTB_HOME/zip-env/bin` and `$KTB_HOME/bubble-env/bin` for the local extraction helpers. Use community archives only when you trust their source and have permission to use them. The catalog checksum verifies download integrity. It cannot verify the publisher.
+
+On **Seasons**, choose **Open installs folder** to see all KTB-managed builds. On Windows this defaults to `%USERPROFILE%\Games\Fortnite-S1\builds`. During a download, click the footer progress to see the source host and open either the temporary download folder or the installs folder.
 
 Click the footer progress to pause a download. Resume or clear partial files in the season’s Install Manager. Desktop downloads use `$KTB_HOME/cache/desktop`, separate from web downloads. Keep only one manager active for the same build. On Windows and Linux, after extraction, KTB registers the managed build in the existing Core settings. Reinstalling a known build preserves its launch options. If Core is missing or another folder is already assigned, the game files stay installed. Open the footer to retry registration or review the saved path in Manage. Deleting a build removes the entire managed folder, preserving Core settings and player accounts. Close that game and its servers before deleting. Unmanaged folders stay untouched.
 
@@ -57,7 +61,7 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.4 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.4/KTB-0.1.0-beta.1.4-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. ZenOS users can use the companion `ktb.zpkg` recipe from the same release.
+The [beta-1.5 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.5/KTB-0.1.0-beta.1.5-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. ZenOS users can use the companion `ktb.zpkg` recipe from the same release.
 
 From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. Only KtbHost.exe and its license enter the package from that directory.
 
@@ -81,6 +85,6 @@ The local background in `local/athena.jpg` is the [archived Chapter 1 Season 3 m
 
 Standalone AppImages, portable Windows executables and macOS apps check for new [KTB releases](https://github.com/doromiert/ktb-fnbr/releases) in the background on startup. A beta can see newer betas and stable releases. Stable builds skip prereleases. **Settings → Check for updates** repeats the check. **View release** opens the tagged release in your browser. **Later** dismisses the prompt for this launch. KTB never installs updates automatically.
 
-ZenPkgs, Nix, source checkouts and extracted Linux packages such as AUR repacks leave updates to the package manager. They omit the check and its Settings button. Standalone builds use the version in `desktop/package.json`. Tags can use `beta-1.4` for `0.1.0-beta.1.4`, `beta-2` for `0.1.0-beta.2`, `v0.1.0`, or `desktop-v0.1.0`. Bump the package version before packaging a new release.
+ZenPkgs, Nix, source checkouts and extracted Linux packages such as AUR repacks leave updates to the package manager. They omit the check and its Settings button. Standalone builds use the version in `desktop/package.json`. Tags can use `beta-1.5` for `0.1.0-beta.1.5`, `beta-2` for `0.1.0-beta.2`, `v0.1.0`, or `desktop-v0.1.0`. Bump the package version before packaging a new release.
 
 Packagers distributing a standalone binary through a repository should set `KTB_MANAGED=1` during the Electron Builder step or in the launch environment. This also covers package managers that install a portable file in a user directory where it looks identical to a manual download.

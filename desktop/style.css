@@ -95,6 +95,13 @@ dialog:has(.editor){width:min(47em,94vw);max-height:92vh}
 .tile h3{font-size:1.72em;margin-bottom:.07em}
 .page h1{font-size:2.36em}
 .add{padding:.44em 1em;background:#18386bd9;border:1px solid #90b8e4}
+.library-actions,.transfer-paths .row{flex-wrap:wrap}
+.library-actions{margin-left:auto}
+.transfer-paths{display:grid;gap:.65em;font-size:.86em;color:var(--pale)}
+.transfer-paths span,.transfer-paths strong{color:white;user-select:text;overflow-wrap:anywhere}
+.transfer-paths span{display:block;margin-top:.16em}
+.transfer-paths .add{flex:1;padding-inline:.6em;color:white}
+.transfer-paths .add:hover{color:var(--yellow)}
 .editor .browse .blue{margin-top:0}
 .editor>.row:last-child{position:sticky;bottom:0;padding:.45em 0;background:#142b50}
 dialog #toast{bottom:1em;font-size:.85em}

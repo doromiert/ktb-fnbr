@@ -82,7 +82,10 @@ if __name__ == '__main__':
     job = dict(phase='Starting', done=0, stop=False)
     signal.signal(signal.SIGTERM, lambda *_: job.update(stop=True))
     try:
-        base, key, action = sys.argv[1:]
+        base, key, action = sys.argv[1:4]
+        job['requested_connections'] = int(sys.argv[4]) if len(sys.argv)>4 else 8
+        if job['requested_connections'] < 1:
+            raise ValueError('Use a positive whole number of connections.')
         root = Path(base).resolve()
         transfer(root, key, action, emit, job)
         installed = manager.valid(manager.paths(key)[0])

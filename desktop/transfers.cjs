@@ -19,7 +19,8 @@ async function inspect(root,b){
 
 function transfers(root,send,create=spawn,register=id=>require('./core.cjs').registerInstalled(id),platform=process.platform){
  let active=null
- function action(op,key){
+ function action(op,key,connections=8){
+  if(!Number.isSafeInteger(connections)||connections<1)throw Error('Use a positive whole number of connections.')
   const b=catalog.find(x=>x.id===key)
   if(!b||!['download','delete','pause','clear'].includes(op))throw Error('Unknown transfer.')
   if(op==='pause'){
@@ -36,7 +37,7 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
   if(platform==='linux'){
    const env={...process.env}
    env.PATH=[env.PATH,p.join(root,'bubble-env','bin'),p.join(root,'zip-env','bin')].join(p.delimiter)
-   const child=create('python3',['-I','-B',p.join(__dirname,'install.py'),root,key,op],{env,stdio:['ignore','pipe','pipe']})
+   const child=create('python3',['-I','-B',p.join(__dirname,'install.py'),root,key,op,String(connections)],{env,stdio:['ignore','pipe','pipe']})
    active={key,op,pause:()=>child.kill('SIGTERM')}
    child.stderr.on('data',data=>{stderr=(stderr+data).slice(-200)})
    createInterface({input:child.stdout}).on('line',line=>{
@@ -46,7 +47,7 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    child.once('close',finish)
   }else if(platform==='win32'||platform==='darwin'){
    const worker=new Worker(p.join(__dirname,'native-install.cjs'),{workerData:{
-    ktbTransfer:true,root,key,op,resources:process.resourcesPath||__dirname
+    ktbTransfer:true,root,key,op,connections,resources:process.resourcesPath||__dirname
    }})
    active={key,op,pause:()=>worker.postMessage('pause')}
    worker.on('message',receive)
@@ -80,9 +81,9 @@ function attach(win,root){
   if(!win.isDestroyed())win.webContents.send('transfer-progress',message)
   if(closing&&message.finished&&!win.isDestroyed())win.close()
  })
- ipcMain.handle('transfer',async(event,op,key)=>{
+ ipcMain.handle('transfer',async(event,op,key,connections)=>{
   if(event.senderFrame!==win.webContents.mainFrame)throw Error('Unauthorized frame')
-  try{jobs.action(op,key);return {accepted:true}}
+  try{jobs.action(op,key,connections);return {accepted:true}}
   catch(err){return {error:err.message}}
  })
  win.on('close',async event=>{

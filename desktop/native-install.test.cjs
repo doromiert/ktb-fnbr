@@ -77,3 +77,64 @@ test('Real 7-Zip runs in a folder with spaces and publishes only a validated gam
  await install({...params,op:'delete',idle:async()=>{}})
  assert.equal((await inspect(root,b)).installed,false)
 })
+
+function rangedResponse(data,headers){
+ const [,a,z]=/^bytes=(\d+)-(\d*)$/.exec(headers.Range)
+ const start=Number(a),end=z?Number(z)+1:data.length
+ return new Response(data.subarray(start,end),{status:206,headers:{'Content-Range':'bytes '+a+'-'+(end-1)+'/'+data.length}})
+}
+
+test('Native downloader writes concurrent ranges in order with default and custom connection counts',async t=>{
+ const root=await fixture(t),data=Buffer.alloc(12*2**20)
+ for(let i=0;i<data.length;i+=4096)data.writeUInt32LE(i,i)
+ const b=entry(data)
+ for(const count of [undefined,12,1]){
+  let active=0,peak=0,requests=0
+  const path=p.join(root,String(count)+'.7z')
+  await download(path,b,new AbortController().signal,()=>{},async(url,{headers})=>{
+   active++;requests++;peak=Math.max(peak,active)
+   await new Promise(resolve=>setTimeout(resolve,115))
+   active--
+   return count===1?new Response(data):rangedResponse(data,headers)
+  },count)
+  assert.equal(peak,count??8)
+  assert.equal(requests,peak)
+  assert.deepEqual(await fs.readFile(path),data)
+  await assert.rejects(fs.stat(path+'.ranges'),{code:'ENOENT'})
+ }
+})
+
+test('Pausing a sparse native download preserves completed ranges when the count changes',async t=>{
+ const root=await fixture(t),path=p.join(root,'resume.7z')
+ const data=Buffer.alloc(4*2**20,19),b=entry(data)
+ const ctrl=new AbortController()
+ const requests=[]
+ await assert.rejects(download(path,b,ctrl.signal,()=>{},async(url,{headers,signal})=>{
+  if(headers.Range==='bytes=0-2097151'){
+   return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
+  }
+  const res=rangedResponse(data,headers)
+  const timer=setInterval(async()=>{
+   if((await fs.stat(path)).size===data.length){clearInterval(timer);ctrl.abort()}
+  },5)
+  t.after(()=>clearInterval(timer))
+  return res
+ },2),{name:'AbortError'})
+ await download(path,b,new AbortController().signal,()=>{},async(url,{headers})=>{
+  requests.push(headers.Range)
+  return rangedResponse(data,headers)
+ },1)
+ assert.deepEqual(requests,['bytes=0-2097151'])
+ assert.deepEqual(await fs.readFile(path),data)
+})
+
+test('Native downloader falls back when a fresh server ignores Range, and never discards a partial archive',async t=>{
+ const root=await fixture(t),file=p.join(root,'test.7z'),data=Buffer.alloc(2*2**20,9),b=entry(data)
+ const request=async()=>new Response(data)
+ const signal=new AbortController().signal
+ await download(file,b,signal,()=>{},request,2)
+ assert.deepEqual(await fs.readFile(file),data)
+ await fs.writeFile(file,'partial')
+ await assert.rejects(download(file,b,signal,()=>{},request,2),/ignored byte ranges/)
+ assert.equal(await fs.readFile(file,'utf8'),'partial')
+})
