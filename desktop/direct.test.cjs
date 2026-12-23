@@ -85,3 +85,55 @@ test('Friend connection preserves saved remotes and local backend settings',()=>
  assert.equal(b.UseRemote,false)
  assert.equal(b.Source,'External')
 })
+
+test('New managed backends skip gathering on Windows and Linux and keep later admin changes',async t=>{
+ for(const platform of ['win32','linux']){
+  const {args,root,file,config}=await fixture(t)
+  args.platform=platform
+  config.Backend.Source='Managed'
+  await fs.writeFile(file,JSON.stringify(config))
+  const settings=p.join(root,'Backend','data','settings.json')
+  await direct(args)
+  assert.deepEqual(JSON.parse(await fs.readFile(settings)),{matchmakingGatherSeconds:0})
+  const custom='{"matchmakingGatherSeconds":10,"warmupSeconds":35}\n'
+  await fs.writeFile(settings,custom)
+  await direct(args)
+  assert.equal(await fs.readFile(settings,'utf8'),custom)
+ }
+})
+test('Folder hosting respects the data directory and skips remote connections',async t=>{
+ const {args,root,file,config}=await fixture(t)
+ const folder=p.join(root,'backend')
+ const data=p.join(root,'custom')
+ config.Backend={Source:'Folder',Folder:folder,UseRemote:true}
+ await fs.writeFile(file,JSON.stringify(config))
+ await direct(args)
+ await assert.rejects(fs.stat(folder),{code:'ENOENT'})
+ config.Backend.UseRemote=false
+ await fs.writeFile(file,JSON.stringify(config))
+ await direct(args)
+ assert.equal(JSON.parse(await fs.readFile(p.join(folder,'data','settings.json'))).matchmakingGatherSeconds,0)
+ config.Backend.DataFolder=data
+ await fs.writeFile(file,JSON.stringify(config))
+ await direct(args)
+ assert.equal(JSON.parse(await fs.readFile(p.join(data,'settings.json'))).matchmakingGatherSeconds,0)
+})
+test('Linux seeds only a backend that KTB starts, before starting it',async t=>{
+ const {args,root}=await fixture(t)
+ const data=p.join(root,'data')
+ await direct(args)
+ await assert.rejects(fs.stat(data),{code:'ENOENT'})
+ await fs.mkdir(p.join(root,'Core-Backend','src'),{recursive:true})
+ await fs.writeFile(p.join(root,'Core-Backend','src','main.js'),'')
+ let started=false
+ args.ready=async()=>started
+ args.exec=async(cmd,line)=>{
+  if(line.includes('--unit=fortnite-ch1-backend')){
+   assert.deepEqual(JSON.parse(await fs.readFile(p.join(data,'settings.json'))),{matchmakingGatherSeconds:0})
+   started=true
+  }
+  return {stdout:'inactive'}
+ }
+ await direct(args)
+ assert.ok(started)
+})

@@ -3,6 +3,7 @@ const p=require('node:path')
 const {promisify}=require('node:util')
 const {execFile,spawn}=require('node:child_process')
 const {nativeFolder,updateSettings}=require('./registration.cjs')
+const {seedBackend}=require('./backend-defaults.cjs')
 const execute=promisify(execFile)
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const unit='fortnite-ch1-launcher'
@@ -32,6 +33,7 @@ async function ensureBackend(root,settings,exec,ready){
   await fs.access(p.join(base,'src/main.js')).catch(()=>{throw Error('Start your external Core backend or install it in KTB_HOME/Core-Backend.')})
   const node=p.join(root,'runtime/bin/node')
   const runtime=await fs.access(node,fs.constants.X_OK).then(()=>node,()=>'node')
+  await seedBackend(p.join(root,'data'))
   await exec('systemd-run',['--user','--unit=fortnite-ch1-backend','--collect','--working-directory='+base,runtime,'src/main.js','--data',p.join(root,'data')])
  }
  for(let i=0;i<45;i++){if(await ready())return;await sleep(450)}
@@ -70,6 +72,15 @@ async function direct({root,file,id,opts,protonPaths,host=hostFile,platform=proc
   if(JSON.stringify(latest.Builds.find(x=>String(x.Changelist)===id))!==JSON.stringify(build)||JSON.stringify(latest.Backend)!==JSON.stringify(settings.Backend))throw Error('Settings changed. Review them before starting.')
   latest.SelectedBuild=build.Name
  })
+ // Mirror LauncherHost.TargetFor for the local backends KtbHost starts.
+ const backend=settings.Backend
+ if(!backend.UseRemote && (backend.Source==='Managed'||backend.Source==='Folder'||backend.Source==null)){
+  let data=p.join(p.dirname(file),'Backend','data')
+  if(backend.DataFolder)data=nativeFolder(root,backend.DataFolder)
+  else if(backend.Source==='Folder')data=p.join(nativeFolder(root,backend.Folder||''),'data')
+  // Leave relative paths to the host, whose working directory can differ.
+  if(p.isAbsolute(data))await seedBackend(data)
+ }
  if(platform==='linux')await exec('systemd-run',args)
  else await run(host,id)
  return 'Starting '+build.Name
