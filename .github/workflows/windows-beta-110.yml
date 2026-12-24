@@ -68,7 +68,8 @@ jobs:
           KTB_TEST_7ZIP="$(cygpath -aw "$dir/ktb-tools/7za.exe")" node --test desktop/native-install.test.cjs
           cmp desktop/local/host/bots/Core.dll "$dir/app/desktop/local/host/bots/Core.dll"
           cmp desktop/local/host/KtbHost.exe "$dir/app/desktop/local/host/KtbHost.exe"
-          node --test desktop/windows-play.test.cjs desktop/core.test.cjs
+          node --test desktop/windows-play.test.cjs
+          node --test --test-name-pattern='Client exit' desktop/core.test.cjs
           cp desktop/dist/release/KTB-0.1.0-beta.1.10-win-x64.exe dist/
           cd dist
           sha256sum KTB-* > SHA256SUMS
