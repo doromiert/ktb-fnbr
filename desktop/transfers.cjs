@@ -5,7 +5,7 @@ const {Worker}=require('node:worker_threads')
 const {createInterface}=require('node:readline')
 const catalog=require('../catalog.json')
 
-async function inspect(root,b){
+async function inspect(root,b,platform=process.platform){
  const dir=p.join(root,'builds','CL-'+b.id)
  const marker=p.join(dir,'.chapter1-managed')
  const cache=p.join(root,'cache','desktop')
@@ -14,7 +14,13 @@ async function inspect(root,b){
  const installed=await regular(p.join(dir,'FortniteGame','Binaries','Win64','FortniteClient-Win64-Shipping.exe'))
  const managed=installed&&await regular(marker)&&await fs.readFile(marker,'utf8').then(s=>s.trim()===b.id,()=>false)
  const partial=!installed&&(await regular(p.join(parts,'plan'))||await regular(p.join(cache,b.id+'.7z')))
- return {installed,managed,partial}
+ const state={installed,managed,partial}
+ if(partial&&(platform==='win32'||platform==='darwin')){
+  const {savedDownload}=require('./native-install.cjs')
+  const archive=p.join(cache,b.id+'.7z')
+  state.savedBytes=await savedDownload(archive,b).then(s=>s.bytes,()=>null)
+ }
+ return state
 }
 
 function transfers(root,send,create=spawn,register=id=>require('./core.cjs').registerInstalled(id),platform=process.platform){
@@ -55,7 +61,7 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    worker.once('exit',finish)
   }else throw Error('Unsupported operating system.')
   async function finish(code){
-   const state=await inspect(root,b)
+   const state=await inspect(root,b,platform)
    const error=result?.error||(!result?.complete||code!==0?(stderr.trim()||'Transfer interrupted. Resume to retry.'):null)
    let registrationError=null
    if(platform!=='darwin'&&op==='download'&&!error&&!result.paused&&state.installed&&state.managed){

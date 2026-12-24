@@ -138,3 +138,42 @@ test('Native downloader falls back when a fresh server ignores Range, and never 
  await assert.rejects(download(file,b,signal,()=>{},request,2),/ignored byte ranges/)
  assert.equal(await fs.readFile(file,'utf8'),'partial')
 })
+
+test('Windows counts saved ranges instead of the apparent file length',async t=>{
+ const root=await fixture(t),cache=p.join(root,'cache','desktop')
+ await fs.mkdir(cache,{recursive:true})
+ const file=p.join(cache,id+'.7z'),b={id,size:8_000_000_000}
+ // Represent the 2 GB logical length without allocating a large file on Windows.
+ const original=fs.lstat
+ await fs.writeFile(file,'x')
+ t.mock.method(fs,'lstat',async path=>{
+  const result=await original(path)
+  if(path===file)result.size=2_000_000_000
+  return result
+ })
+ await fs.writeFile(file+'.ranges',JSON.stringify([[0,1_999_934_464],[2_000_000_000,b.size]]))
+ assert.equal((await inspect(root,b,'win32')).savedBytes,65536)
+ await fs.writeFile(file+'.ranges','broken')
+ assert.equal((await inspect(root,b,'win32')).savedBytes,null)
+ await fs.unlink(file+'.ranges')
+ assert.equal((await inspect(root,b,'win32')).savedBytes,2_000_000_000)
+})
+
+test('Native downloads checkpoint progress while the transfer is still running',async t=>{
+ const root=await fixture(t),file=p.join(root,'live.7z')
+ const data=Buffer.from('abcDEF'),b=entry(data)
+ let now=Date.now()
+ t.mock.method(Date,'now',()=>now)
+ let pending
+ const body=async function*(){
+  now+=11000
+  yield data.subarray(0,3)
+  pending=JSON.parse(await fs.readFile(file+'.ranges','utf8'))
+  yield data.subarray(3)
+ }
+ await download(file,b,new AbortController().signal,()=>{},async()=>({
+  headers:new Headers(),status:200,body:body()
+ }))
+ assert.deepEqual(pending,[[3,6]])
+ assert.deepEqual(await fs.readFile(file),data)
+})

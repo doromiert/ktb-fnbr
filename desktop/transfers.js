@@ -20,9 +20,21 @@ document.addEventListener('change',e=>{
  localStorage.setItem('downloadConnections',String(value))
  notify('Download connections saved.')
 })
+function downloadAmount(bytes){
+ if(bytes<1000)return bytes+' B'
+ if(bytes<1e6)return (bytes/1000).toFixed(1)+' KB'
+ if(bytes<1e9)return (bytes/1e6).toFixed(1)+' MB'
+ return gb(bytes)
+}
+function downloadPercent(bytes,total){
+ if(bytes>=total)return '100%'
+ const percent=100*bytes/total
+ return bytes>0&&percent<0.1?'<0.1%':Math.min(99.9,percent).toFixed(1)+'%'
+}
 function installRow(b,current){
  const pending=job?.key===b.id
- const size=b.installed?b.bytes==null?(b.measured?'Unknown':'Measuring…'):gb(b.bytes):gb(b.size)
+ let size=b.installed?b.bytes==null?(b.measured?'Unknown':'Measuring…'):gb(b.bytes):gb(b.size)
+ if(!pending&&b.partial&&b.savedBytes!=null)size=downloadAmount(b.savedBytes)+' saved · '+esc(downloadPercent(b.savedBytes,b.size))
  let action
  if(pending)action=job.op==='download'?act('pause-'+b.id,'Pause','get'):'<small>Working…</small>'
  else if(b.installed)action=b.managed?act('delete-'+b.id,'Delete','delete'):'<small>Local build</small>'
@@ -36,14 +48,15 @@ function confirmTransfer(action,id){
  const label={delete:'Delete',download:b.partial?'Resume':'Download',clear:'Clear partial download for'}[action]
  const explanation=action==='delete'?'This permanently deletes the managed game folder and all files in it. Core settings and player accounts are kept.':action==='clear'?'Delete the saved download segments for this version?':'Community archive · '+gb(b.size)+' download. KTB verifies the archive before extraction.'
  const platformNote=action==='download'&&managementOnly?'<p>This archive contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.</p>':''
- show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p><p>'+explanation+'</p>'+platformNote+'<div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
+ const saved=b.partial&&b.savedBytes!=null?'<p>'+downloadAmount(b.savedBytes)+' of '+gb(b.size)+' saved ('+esc(downloadPercent(b.savedBytes,b.size))+')</p>':''
+ show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p><p>'+explanation+'</p>'+saved+platformNote+'<div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
 }
 function paintTransfer(message){
  const b=builds.find(x=>x.id===message.key)
  const bytes=message.bytes||0
  let detail=''
- if(['Downloading','Verifying'].includes(message.phase)){
-  detail=' · '+Math.min(100,100*bytes/b.size).toFixed(1)+'%'
+ if(['Downloading','Retrying download','Verifying'].includes(message.phase)){
+  detail=' · '+downloadPercent(bytes,b.size)+' · '+downloadAmount(bytes)+' / '+gb(b.size)
   if(message.phase==='Downloading'){
    if(message.connections)detail+=' · '+message.connections+(message.connections===1?' connection':' connections')
    const now=performance.now()
@@ -88,7 +101,7 @@ window.ktb?.onTransfer?.(message=>{
  const b=builds.find(x=>x.id===message.key)
  job=null
  downloadStatus.hidden=true
- Object.assign(b,{onDisk:message.installed,installed:message.installed,partial:message.partial,managed:message.managed})
+ Object.assign(b,{onDisk:message.installed,installed:message.installed,partial:message.partial,savedBytes:message.savedBytes,managed:message.managed})
  if(!b.installed&&choices.get(b.s)===b)choices.delete(b.s)
  if(message.installed&&!message.error){
   choices.set(b.s,b)

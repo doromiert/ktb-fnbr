@@ -25,9 +25,7 @@ async function space(dir,needed){
 }
 // The archive may be sparse. Keep an atomic list of missing [start,end)
 // intervals until all writes finish, including when paused or retried.
-async function download(file,b,signal,report,request=fetch,connections=8,checkSpace=false){
- if(!Number.isSafeInteger(connections)||connections<1)throw Error('Invalid connection count.')
- signal.throwIfAborted()
+async function savedDownload(file,b){
  const meta=file+'.ranges',saved=await stat(meta),size=(await stat(file))?.size||0
  if(saved&&(!saved.isFile()||saved.nlink!==1))throw Error('Unexpected range metadata.')
  if(size>b.size)throw Error('Invalid partial download. Clear it and retry.')
@@ -43,6 +41,13 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
   from=end
  }
  if(bytes>size)throw invalid()
+ return {meta,size,ranges,bytes}
+}
+async function download(file,b,signal,report,request=fetch,connections=8,checkSpace=false){
+ if(!Number.isSafeInteger(connections)||connections<1)throw Error('Invalid connection count.')
+ signal.throwIfAborted()
+ const {meta,size,ranges,bytes:initial}=await savedDownload(file,b)
+ let bytes=initial
  if(bytes===b.size){await fs.rm(meta,{force:true});return}
  // Only schedule useful work. A very large preference must never allocate
  // an array or a thread per requested connection for a small download.
@@ -55,7 +60,7 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
  }
  const output=await fs.open(file,size?'r+':'w+',0o600)
  const stop=new AbortController(),cancel=AbortSignal.any([signal,stop.signal])
- let next=0,last=0,active=0
+ let next=0,last=0,active=0,saving=false,lastSave=Date.now()
  async function checkpoint(){
   const pending=JSON.stringify(parts.filter(([a,z])=>a<z))
   await output.sync()
@@ -99,6 +104,13 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
       bytes+=bytesWritten
      }
      if(Date.now()-last>=250)progress()
+     // Snapshot all connections together. Never overlap metadata renames.
+     if(!saving&&Date.now()-lastSave>=10000){
+      saving=true
+      try{await checkpoint()}
+      catch(error){stop.abort(error);throw error}
+      finally{saving=false;lastSave=Date.now()}
+     }
     }
     if(part[0]!==end)throw Error('Incomplete download.')
    }catch(e){
@@ -135,6 +147,7 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
    await output.truncate(0)
    fallback=true
   }
+  if(!fallback)progress()
   await fs.rm(meta,{force:true})
  }finally{await output.close()}
  if(fallback)return download(file,b,signal,report,request,1)
@@ -272,4 +285,4 @@ if(parentPort&&workerData?.ktbTransfer){
   .then(()=>report({complete:true}),e=>report(controller.signal.aborted?{complete:true,paused:true}:{error:e.message}))
   .finally(()=>parentPort.close())
 }
-module.exports={install,safeEntry,download,unpack}
+module.exports={install,safeEntry,download,unpack,savedDownload}
