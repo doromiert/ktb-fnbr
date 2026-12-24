@@ -9,3 +9,47 @@
          }
  
          plan.AddRange(KnownBuilds.HostedPlaylistServers(settings.Servers, selected).Select(playlist => new ServerAssignment(name, true, playlist)));
+--- a/src/Core.Launcher.Hosting/Dlls/DllStore.cs
++++ b/src/Core.Launcher.Hosting/Dlls/DllStore.cs
+@@ -25,6 +25,8 @@
+         _github = github;
+         _log = log;
+     }
++
++    public string? KtbServer { get; set; }
+ 
+     public string? ReleaseTag { get; private set; }
+ 
+@@ -185,7 +187,8 @@
+         lock (_gate)
+         {
+             var name = CoreDlls.FileName(role);
+-            var path = _settings.Source == DllSource.Local ? CopyLocal(name) : FromRelease(name);
++            var path = _settings.Source == DllSource.Local ? CopyLocal(name)
++                : role == DllRole.Server && KtbServer is { } server ? server : FromRelease(name);
+             if (PeImage.CheckX64(path, dll: true) is { } problem)
+             {
+                 throw new DllException(problem);
+--- a/src/Core.Launcher.Hosting/Backend/BackendHost.cs
++++ b/src/Core.Launcher.Hosting/Backend/BackendHost.cs
+@@ -74,6 +74,8 @@
+         _log = log;
+         _http = http ?? RemoteBackendCheck.CreateHttpClient();
+     }
++
++    public string? KtbConfig { get; set; }
+ 
+     public BackendState State { get; private set; } = BackendState.Stopped;
+ 
+@@ -265,6 +267,11 @@
+         info.ArgumentList.Add(target.Port.ToString());
+         info.ArgumentList.Add("--data");
+         info.ArgumentList.Add(target.DataFolder);
++        if (KtbConfig is { } config && !File.Exists(Path.Combine(target.Folder, "config.json")))
++        {
++            info.ArgumentList.Add("--config");
++            info.ArgumentList.Add(config);
++        }
+ 
+         Port = null;
+         Host = "127.0.0.1";

@@ -1,0 +1,41 @@
+name: Build Windows components
+on:
+  push:
+    branches: [release/windows-beta-1.10]
+    paths: ['desktop/host/**', 'desktop/build-bots.ps1', '.github/workflows/components.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: microsoft/setup-msbuild@v2
+      - shell: bash
+        run: |
+          set -eu
+          git init -q upstream
+          git -C upstream fetch -q --depth=1 https://github.com/PongooDev/Core-Launcher.git 812c663b64b726ea4022c229d2423ea824476712
+          export KTB_LAUNCHER_SRC="$PWD/upstream"
+          bash desktop/build-host.sh
+          mkdir source
+          git -C upstream archive FETCH_HEAD Directory.Build.props LICENSE src/Core.Launcher.Hosting | tar -xf - -C source
+          cp -r desktop/host desktop/build-host.sh source/
+          (cd source && git apply host/priority.patch)
+          tar czf host-source.tar.gz -C source .
+      - run: ./desktop/build-bots.ps1
+      - shell: bash
+        run: |
+          tar --exclude=.git --exclude=x64 --exclude=.vs --exclude=Release -czf bots-source.tar.gz -C bot-build/src .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-components
+          path: |
+            desktop/local/host/
+            *-source.tar.gz
+          if-no-files-found: error
