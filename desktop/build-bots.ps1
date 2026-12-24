@@ -4,7 +4,7 @@ Set-Location "$PSScriptRoot/.."
 if (Test-Path bot-build/src) { throw 'Build in a clean checkout without bot-build/src' }
 python prepare-bots.py
 if ($LASTEXITCODE) { throw 'Could not prepare CoreV2' }
-msbuild bot-build/src/Core.sln /m /nologo /v:minimal /p:Configuration=Release /p:Platform=x64
+msbuild bot-build/src/Core.sln /t:Server /m /nologo /v:minimal /p:Configuration=Release /p:Platform=x64
 if ($LASTEXITCODE) { throw 'Could not compile CoreV2' }
 $dest = 'desktop/local/host/bots'
 New-Item -ItemType Directory -Force $dest | Out-Null

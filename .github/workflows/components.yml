@@ -2,7 +2,7 @@ name: Build Windows components
 on:
   push:
     branches: [release/windows-beta-1.10]
-    paths: ['desktop/host/**', 'desktop/build-bots.ps1', '.github/workflows/components.yml']
+    paths: ['patches/corev2.patch', 'desktop/host/**', 'desktop/build-bots.ps1', '.github/workflows/components.yml']
 permissions:
   contents: read
 jobs:

@@ -2773,10 +2773,11 @@ index 4167bd3..cec5af7 100644
      FBotUpdateStep Step(*this, L"pick up", reinterpret_cast<const UObject*>(Pickup->PrimaryPickupItemEntry.ItemDefinition));
      // Into the bot's own inventory (8.30 keeps it in the controller's AFortInventory; Core's brain holds it), and the
      // pickup is gone as when a player takes it.
-@@ -7195,6 +9037,20 @@ void FCoreAthenaBotController::Wander(float Now)
+@@ -7195,6 +9037,22 @@ void FCoreAthenaBotController::Wander(float Now)
                  Angle = FMath::Atan2(Heading.Y, Heading.X) + RandomRange(-1.05f, 1.05f);
              }
          }
++#if WITH_SERVER_CODE
 +        // A heading preference only when there is no useful loot destination.
 +        // Leave storm corrections, recovery detours and squad formation alone.
 +        if (!bByPlayer && State == ECoreAthenaBotState::Landed && Now >= DetourUntil &&
@@ -2791,6 +2792,7 @@ index 4167bd3..cec5af7 100644
 +                Angle += Pull * (Delta + RandomRange(-0.80f, 0.80f));
 +            }
 +        }
++#endif
          float Distance = RandomRange(Range * 0.3f, Range);
          WanderGoal = FVector(Around.X + FMath::Cos(Angle) * Distance, Around.Y + FMath::Sin(Angle) * Distance, Location.Z);
          // By its player, a squad spreads out as players do: of a few spots around them, the one farthest from where its

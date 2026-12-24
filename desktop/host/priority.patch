@@ -17,9 +17,9 @@
      }
 +
 +    public string? KtbServer { get; set; }
- 
+
      public string? ReleaseTag { get; private set; }
- 
+
 @@ -185,7 +187,8 @@
          lock (_gate)
          {
@@ -38,9 +38,9 @@
      }
 +
 +    public string? KtbConfig { get; set; }
- 
+
      public BackendState State { get; private set; } = BackendState.Stopped;
- 
+
 @@ -265,6 +267,11 @@
          info.ArgumentList.Add(target.Port.ToString());
          info.ArgumentList.Add("--data");
@@ -50,6 +50,6 @@
 +            info.ArgumentList.Add("--config");
 +            info.ArgumentList.Add(config);
 +        }
- 
+
          Port = null;
          Host = "127.0.0.1";
