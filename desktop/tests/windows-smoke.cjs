@@ -18,7 +18,19 @@ async function smoke(){
  await fs.mkdir(p.join(folder,'Engine'))
  await fs.writeFile(p.join(folder,'.chapter1-managed'),id)
  await fs.writeFile(p.join(dir,'FortniteClient-Win64-Shipping.exe'),'Inert test fixture')
- console.log(await direct({root,file,id,opts:{}}))
+ // Simulate Windows denying a heartbeat write, then release the path.
+ // This is a new profile on an isolated CI runner.
+ const block=p.join(local,'ktb-session.json.tmp')
+ await fs.mkdir(block,{recursive:true})
+ try{
+  console.log(await direct({root,file,id,opts:{}}))
+  for(let n=0;n<80;n++){
+   const log=await fs.readFile(p.join(local,'Logs','Launcher.log'),'utf8').catch(()=>'')
+   if(log.includes('session status write delayed'))break
+   await sleep(250)
+  }
+ }finally{await fs.rmdir(block)}
+
  const settings=JSON.parse(await fs.readFile(file,'utf8'))
  assert.equal(settings.SelectedBuild,settings.Builds[0].Name)
  assert.equal(settings.Builds[0].Path,folder)
@@ -38,6 +50,8 @@ async function smoke(){
     await fs.access(p.join(local,'Backend','installed.json'))
     assert((await fs.readdir(p.join(local,'Dlls','Release'),{recursive:true})).some(f=>f.endsWith('release.json')))
     const log=await fs.readFile(p.join(local,'Logs','Launcher.log'),'utf8')
+    assert.match(log,/session status write delayed/)
+    console.log('Packaged host recovered from denied session status write.')
     assert.match(log,/advanced bots and fast fill selected/)
     assert.match(log,/--config .*ktb-config.json/)
     const admin=await (await fetch('http://127.0.0.1:5595/admin/api/settings')).json()

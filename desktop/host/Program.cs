@@ -18,6 +18,7 @@ var stop = Path.Combine(paths.Root, $"ktb-stop-{token}");
 
 // Use the same status and stop protocol in Windows and in the Proton prefix.
 // No process lookup by executable name, and no credentials on disk here.
+var missedHeartbeat = false;
 bool Publish(string phase)
 {
     if (File.Exists(stop)) return false;
@@ -25,8 +26,16 @@ bool Publish(string phase)
     {
         File.WriteAllText(status + ".tmp", System.Text.Json.JsonSerializer.Serialize(new { id, token, phase }));
         File.Move(status + ".tmp", status, true);
+        missedHeartbeat = false;
     }
-    catch (IOException) { /* retry on next heartbeat if the reader holds the file */ }
+    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+    {
+        // Windows may report access denied while another process has the
+        // destination open. A missed UI refresh must never stop the game.
+        if (!missedHeartbeat)
+            host.Log.Write($"KTB: session status write delayed ({error.GetType().Name}), retrying.");
+        missedHeartbeat = true;
+    }
     return true;
 }
 
@@ -122,6 +131,13 @@ catch (Exception error)
 }
 finally
 {
-    File.Delete(status);
-    File.Delete(stop);
+    foreach (var file in new[] { status, stop })
+    {
+        try { File.Delete(file); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The token is unique and an unrefreshed status expires in 8 seconds.
+            host.Log.Write($"KTB: session cleanup skipped ({error.GetType().Name}).");
+        }
+    }
 }
