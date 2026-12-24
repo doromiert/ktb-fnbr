@@ -16,8 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0c0bf5838990264108f27d3bee23c6b1e4019bef
+          ref: 7c3629ae501b2806554498c92fd0bf8f0ee1dcc4
           persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -40,7 +43,10 @@ jobs:
           mkdir "$h" "$b"
           tar xzf components/host-source.tar.gz -C "$h"
           tar xzf components/bots-source.tar.gz -C "$b"
-          cmp desktop/host/Program.cs "$h/host/Program.cs"
+          cp desktop/host/Program.cs "$h/host/Program.cs"
+          cp -r "$h" host-build
+          dotnet publish host-build/host/KtbHost.csproj -c Release -r win-x64 -p:Version=1.8.9 -p:EnableWindowsTargeting=true -o compiled --nologo
+          cp compiled/KtbHost.exe desktop/local/host/KtbHost.exe
           cmp desktop/host/priority.patch "$h/host/priority.patch"
           test -s "$b/ThirdParty/MinHook/src/hook.c"
           test -s "$b/FortniteGame/Source/FortniteGame/Private/Athena/AI/BotRoaming.h"
@@ -95,5 +101,5 @@ jobs:
         run: |
           set -eu
           sha256sum -c SHA256SUMS
-          gh api repos/doromiert/ktb-fnbr/releases/496564926 | jq -e '.draft and .tag_name=="beta-1.10" and .target_commitish=="0c0bf5838990264108f27d3bee23c6b1e4019bef"'
+          gh api repos/doromiert/ktb-fnbr/releases/496564926 | jq -e '.draft and .tag_name=="beta-1.10" and .target_commitish=="7c3629ae501b2806554498c92fd0bf8f0ee1dcc4"'
           gh release upload beta-1.10 KTB-0.1.0-beta.1.10-win-x64.exe KTB-0.1.0-beta.1.10-host-source.tar.gz KTB-0.1.0-beta.1.10-bots-source.tar.gz SHA256SUMS
