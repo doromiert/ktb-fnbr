@@ -56,9 +56,14 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
     ktbTransfer:true,root,key,op,connections,resources:process.resourcesPath||__dirname
    }})
    active={key,op,pause:()=>worker.postMessage('pause')}
-   worker.on('message',receive)
+   worker.on('message',message=>{
+    receive(message)
+    // install() has already closed the archive and released native.lock.
+    // Do not wait for idle HTTP sockets or an in-flight DNS lookup to expire.
+    if(result)worker.terminate()
+   })
    worker.once('error',e=>{result={error:e.message}})
-   worker.once('exit',finish)
+   worker.once('exit',code=>finish(result?.complete?0:code))
   }else throw Error('Unsupported operating system.')
   async function finish(code){
    const state=await inspect(root,b,platform)

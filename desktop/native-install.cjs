@@ -29,21 +29,43 @@ async function savedDownload(file,b){
  const meta=file+'.ranges',saved=await stat(meta),size=(await stat(file))?.size||0
  if(saved&&(!saved.isFile()||saved.nlink!==1))throw Error('Unexpected range metadata.')
  if(size>b.size)throw Error('Invalid partial download. Clear it and retry.')
- const ranges=saved?JSON.parse(await fs.readFile(meta,'utf8')):[[size,b.size]]
+ const pending=saved?JSON.parse(await fs.readFile(meta,'utf8')):[[size,b.size]]
  const invalid=()=>Error('Invalid download ranges. Clear the transfer and retry.')
- if(!Array.isArray(ranges))throw invalid()
+ if(!Array.isArray(pending))throw invalid()
+ const ranges=[]
  let from=0,bytes=b.size
- for(const range of ranges){
+ for(const range of pending){
   if(!Array.isArray(range)||range.length!==2)throw invalid()
   const [start,end]=range
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<from||end<start||end>b.size)throw invalid()
+  if(start===end)continue
+  // Adjacent untouched parts are one gap, even if an old job used many connections.
+  if(ranges.length&&start===from)ranges.at(-1)[1]=end
+  else ranges.push(range)
   bytes-=end-start
   from=end
  }
- if(bytes>size)throw invalid()
+ // Every interval recorded as complete must already exist in the file.
+ const tail=ranges.at(-1)
+ const writtenEnd=tail?.[1]===b.size?tail[0]:b.size
+ if(writtenEnd>size)throw invalid()
  return {meta,size,ranges,bytes}
 }
-async function download(file,b,signal,report,request=fetch,connections=8,checkSpace=false){
+// On Windows a write past EOF can synchronously zero-fill the entire gap.
+// Set the sparse flag before starting any parallel requests. Unsupported
+// volumes and restricted accounts must still be able to download in order.
+async function enableSparse(file,signal){
+ if(process.platform!=='win32')return true
+ try{
+  await promisify(execFile)(p.join(process.env.SystemRoot,'System32','fsutil.exe'),
+   ['sparse','setflag',file],{windowsHide:true,timeout:5000,signal})
+  return true
+ }catch{
+  signal.throwIfAborted()
+  return false
+ }
+}
+async function download(file,b,signal,report,request=fetch,connections=8,checkSpace=false,prepareSparse=enableSparse){
  if(!Number.isSafeInteger(connections)||connections<1)throw Error('Invalid connection count.')
  signal.throwIfAborted()
  const {meta,size,ranges,bytes:initial}=await savedDownload(file,b)
@@ -53,11 +75,8 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
  // an array or a thread per requested connection for a small download.
  const remaining=b.size-bytes
  if(checkSpace)await space(p.dirname(file),remaining+256*1024**2)
- const count=Math.min(connections,Math.ceil(remaining/2**20))
- const span=Math.ceil(remaining/count),parts=[]
- for(const [start,end] of ranges){
-  for(let i=start;i<end;i+=span)parts.push([i,Math.min(end,i+span)])
- }
+ let count=Math.min(connections,Math.ceil(remaining/2**20))
+ const parts=[]
  const output=await fs.open(file,size?'r+':'w+',0o600)
  const stop=new AbortController(),cancel=AbortSignal.any([signal,stop.signal])
  let next=0,last=0,active=0,saving=false,lastSave=Date.now()
@@ -97,6 +116,7 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
      if(part[0]+chunk.length>end)throw Error('Archive exceeds requested range.')
      let offset=0
      while(offset<chunk.length){
+      cancel.throwIfAborted()
       const {bytesWritten}=await output.write(chunk,offset,chunk.length-offset,part[0])
       if(!bytesWritten)throw Error('Could not write download.')
       part[0]+=bytesWritten
@@ -131,18 +151,24 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
  }
  let fallback=false
  try{
+  if(count>1&&!await prepareSparse(file,signal))count=1
+  signal.throwIfAborted()
+  const span=Math.ceil(remaining/count)
+  for(const [start,end] of ranges){
+   for(let i=start;i<end;i+=span)parts.push([i,Math.min(end,i+span)])
+  }
   await checkpoint()
   const workers=[]
   for(let i=0;i<count&&next<parts.length&&!cancel.aborted;i++){
    workers.push(worker())
    if(i>=8)await wait(15)
   }
-  progress()
+  if(!cancel.aborted)progress()
   await Promise.all(workers)
   if(cancel.aborted){
    await checkpoint()
    signal.throwIfAborted()
-   if(!stop.signal.reason.noRange||size||count===1)throw stop.signal.reason
+   if(!stop.signal.reason.noRange||initial||count===1)throw stop.signal.reason
    // A server without range support can only restart from byte zero.
    await output.truncate(0)
    fallback=true
@@ -150,7 +176,7 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
   if(!fallback)progress()
   await fs.rm(meta,{force:true})
  }finally{await output.close()}
- if(fallback)return download(file,b,signal,report,request,1)
+ if(fallback)return download(file,b,signal,report,request,1,checkSpace,prepareSparse)
 }
 async function verify(file,b,signal,report){
  const hash=createHash('sha1')
@@ -238,7 +264,7 @@ async function install({root,b,op,tool,signal,report,request,connections=8,idle=
  let handle
  try{handle=await fs.open(lock,'wx',0o600)}catch(e){
   if(e.code!=='EEXIST')throw e
-  throw Error('Another KTB transfer is active. If KTB crashed, close it and remove cache/desktop/native.lock.')
+  throw Error('Another KTB transfer is active. If KTB crashed, close all KTB windows, check Task Manager, then remove only native.lock from '+cache+'. Keep the .7z and .ranges files.')
  }
  try{
   const a=await stat(file),dir=await stat(dest)

@@ -177,3 +177,96 @@ test('Native downloads checkpoint progress while the transfer is still running',
  assert.deepEqual(pending,[[3,6]])
  assert.deepEqual(await fs.readFile(file),data)
 })
+
+test('No sparse support uses a sequential stream and keeps old partial ranges',async t=>{
+ const root=await fixture(t),data=Buffer.alloc(4*2**20,31),b=entry(data)
+ const path=p.join(root,'normal.7z')
+ const signal=new AbortController().signal
+ let prepared=false
+ const unsupported=async file=>{
+  assert.equal(file,path)
+  assert((await fs.stat(file)).isFile())
+  prepared=true
+  return false
+ }
+ const requests=[]
+ await download(path,b,signal,()=>{},async(url,{headers})=>{
+  assert(prepared)
+  requests.push(headers.Range)
+  return new Response(data)
+ },7,false,unsupported)
+ assert.deepEqual(requests,[undefined])
+ assert.deepEqual(await fs.readFile(path),data)
+ // Simulate an interrupted older download. Only the middle chunk was written.
+ await fs.writeFile(path,Buffer.concat([Buffer.alloc(1024),data.subarray(1024,2048)]))
+ await fs.writeFile(path+'.ranges',JSON.stringify([[0,1024],[2048,2**20],[2**20,b.size]]))
+ const resume=[]
+ await download(path,b,signal,()=>{},async(url,{headers})=>{
+  resume.push(headers.Range)
+  return rangedResponse(data,headers)
+ },7,false,unsupported)
+ assert.deepEqual(resume,['bytes=0-1023','bytes=2048-'])
+ assert.deepEqual(await fs.readFile(path),data)
+})
+
+test('Pausing with stalled connections releases the lock and saves the completed chunk',
+ {timeout:10000},async t=>{
+ const root=await fixture(t),cache=p.join(root,'cache','desktop'),file=p.join(cache,id+'.7z')
+ const data=Buffer.alloc(4*2**20,17),b=entry(data)
+ const ctrl=new AbortController()
+ const request=async(url,{headers,signal})=>{
+  if(headers.Range==='bytes=0-2097151'){
+   return {status:206,headers:new Headers({'Content-Range':'bytes 0-2097151/'+b.size}),
+    body:(async function*(){
+     yield data.subarray(0,65536)
+     ctrl.abort()
+     signal.throwIfAborted()
+    })()}
+  }
+  return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
+ }
+ await assert.rejects(install({root,b,tool:process.execPath,op:'download',signal:ctrl.signal,report:()=>{},connections:2,request}),{name:'AbortError'})
+ await assert.rejects(fs.stat(p.join(cache,'native.lock')),{code:'ENOENT'})
+ assert.equal((await inspect(root,b,'win32')).savedBytes,65536)
+ await download(file,b,new AbortController().signal,()=>{},async(url,{headers})=>{
+  assert.equal(headers.Range,'bytes=65536-')
+  return rangedResponse(data,headers)
+ },1)
+ assert.deepEqual(await fs.readFile(file),data)
+})
+
+test('On Windows the archive is sparse before a far-ahead write',
+ {skip:process.platform!=='win32',timeout:15000},async t=>{
+ const root=await fixture(t),file=p.join(root,'large.7z')
+ const b={id,url:'https://example.invalid/large.7z',size:13776898044}
+ const offset=Math.ceil(b.size/7),ctrl=new AbortController()
+ let checked=false
+ await assert.rejects(download(file,b,ctrl.signal,()=>{},async(url,{headers,signal})=>{
+  if(!headers.Range){ctrl.abort();signal.throwIfAborted()}
+  if(headers.Range!=='bytes='+offset+'-'+(2*offset-1)){
+   return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
+  }
+  return {status:206,headers:new Headers({'Content-Range':'bytes '+offset+'-'+(2*offset-1)+'/'+b.size}),
+   body:(async function*(){
+    const {stdout}=await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+     '[int](Get-Item -LiteralPath $env:KTB_TEST_ARCHIVE).Attributes'],{env:{...process.env,KTB_TEST_ARCHIVE:file}})
+    checked=!!(Number(stdout.trim())&512)
+    if(checked)yield Buffer.alloc(65536,1)
+    ctrl.abort()
+    signal.throwIfAborted()
+   })()}
+ },7),{name:'AbortError'})
+ assert(checked,'SparseFile attribute missing')
+ assert.equal((await fs.stat(file)).size,offset+65536)
+ const measure=`Add-Type -Name Disk -Namespace KTB -MemberDefinition '
+ [System.Runtime.InteropServices.DllImport("kernel32.dll", ExactSpelling=true, CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+ public static extern uint GetCompressedFileSizeW(string file, System.IntPtr high);'
+ [KTB.Disk]::GetCompressedFileSizeW($env:KTB_TEST_ARCHIVE,[IntPtr]::Zero)`
+ const {stdout}=await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',
+  Buffer.from(measure,'utf16le').toString('base64')],{env:{...process.env,KTB_TEST_ARCHIVE:file}})
+ const allocated=Number(stdout.trim())
+ t.diagnostic('Logical bytes '+(offset+65536)+', allocated bytes '+allocated)
+ assert(allocated>0&&allocated<=1024*1024)
+ const {savedDownload}=require('./native-install.cjs')
+ assert.equal((await savedDownload(file,b)).bytes,65536)
+})

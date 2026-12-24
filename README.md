@@ -2,7 +2,7 @@
 
 Play Chapter 1 private matches solo or with friends. KTB adds a Linux build manager, graphics presets, match controls, a CoreV2 bot patch and an optional Linux voice teammate. The host runs the game server and backend. **Friends only need Core Launcher and the exact same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Windows beta 1.7](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.7)** · **[Linux and macOS beta 1.6](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.6)** · [Launcher setup and controls](desktop/README.md)
+**[Windows beta 1.8](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.8)** · **[Linux and macOS beta 1.6](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.6)** · [Launcher setup and controls](desktop/README.md)
 
 Linux and Windows can launch games after the initial Core setup. The macOS apps support management only. The optional KTB bot changes require a separate server patch.
 

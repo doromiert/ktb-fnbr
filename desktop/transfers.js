@@ -36,7 +36,7 @@ function installRow(b,current){
  let size=b.installed?b.bytes==null?(b.measured?'Unknown':'Measuring…'):gb(b.bytes):gb(b.size)
  if(!pending&&b.partial&&b.savedBytes!=null)size=downloadAmount(b.savedBytes)+' saved · '+esc(downloadPercent(b.savedBytes,b.size))
  let action
- if(pending)action=job.op==='download'?act('pause-'+b.id,'Pause','get'):'<small>Working…</small>'
+ if(pending)action=job.pausing?'<small>Pausing…</small>':job.op==='download'?act('pause-'+b.id,'Pause','get'):'<small>Working…</small>'
  else if(b.installed)action=b.managed?act('delete-'+b.id,'Delete','delete'):'<small>Local build</small>'
  else action=(b.partial?act('clear-'+b.id,'Clear','delete'):'')+act('version-'+b.id,b.partial?'Resume':'Download','get')
  return '<div class="version '+(current===b?'on':'')+'"><span>v'+b.v+' <small>CL '+b.id+'</small></span><small id="bytes-'+b.id+'">'+size+'</small>'+action+'</div>'
@@ -79,13 +79,27 @@ async function startTransfer(op,id){
   dialog.close()
   paintTransfer({...job,phase:'Starting…'})
  }else{
-  paintTransfer({...job,phase:'Pausing…'})
+  if(!job||job.key!==id||job.pausing||job.registering)return
+  job.pausing=true
+  paintTransfer({...job,phase:'Pausing… saving progress'})
+  const detail=$('#job-detail')
+  if(detail)detail.textContent=downloadStatus.textContent
+  const pause=$('[data-act="pause-'+id+'"]')
+  if(pause){pause.disabled=true;pause.textContent='Pausing…'}
  }
  try{
   const result=await window.ktb.transfer(op,id,job.connections)
   if(result.error)throw Error(result.error)
  }catch(e){
   if(op!=='pause'){job=null;downloadStatus.hidden=true}
+  else if(job?.key===id){
+   job.pausing=false
+   const pause=$('[data-act="pause-'+id+'"]')
+   if(pause){pause.disabled=false;pause.textContent='Pause'}
+   paintTransfer({...job,phase:'Pause failed · Try again'})
+   const detail=$('#job-detail')
+   if(detail)detail.textContent=downloadStatus.textContent
+  }
   notify(e.message)
  }
 }
@@ -93,6 +107,7 @@ window.ktb?.onTransfer?.(message=>{
  if(message.key!==job?.key)return
  if(!message.finished){
   if(message.phase==='Registering in Core')job.registering=true
+  if(job.pausing&&!job.registering)return
   paintTransfer(message)
   const detail=$('#job-detail')
   if(detail)detail.textContent=downloadStatus.textContent
@@ -155,7 +170,7 @@ function transferDetail(){
  }
  const downloading=job.op==='download'
  const locations=downloading?'<div class="transfer-paths">Checking folders…</div>':''
- show('Build transfer','<p id="job-detail">'+esc(downloadStatus.textContent)+'</p>'+locations+(downloading&&!job.registering?act('pause-'+job.key,'Pause download','blue'):'')+act('dismiss','Close','blue'))
+ show('Build transfer','<p id="job-detail">'+esc(downloadStatus.textContent)+'</p>'+locations+(downloading&&!job.registering&&!job.pausing?act('pause-'+job.key,'Pause download','blue'):'')+act('dismiss','Close','blue'))
  if(downloading){
   const panel=$('.transfer-paths')
   core('transfer-info',job.key).then(info=>{
