@@ -5,6 +5,7 @@ app.setName('Kiedyś To Było')
 if(process.platform==="linux"){app.setDesktopName("ktb.desktop");app.commandLine.appendSwitch("class","ktb")}
 const {execFile}=require('node:child_process')
 ipcMain.handle('layout',async()=>{
+ if(process.platform==='win32')return ':minimize,maximize,close'
  if(process.platform!=='linux')return ':'
  const fallback=process.env.XDG_CURRENT_DESKTOP?.includes('GNOME')?':close':':minimize,maximize,close'
  if(!process.env.XDG_CURRENT_DESKTOP?.includes('GNOME'))return fallback
@@ -50,8 +51,14 @@ app.whenReady().then(()=>{
  const {width:w,height:h,x,y}=display.workArea
  const width=Math.max(760,Math.floor(Math.min(w*.88,h*1.48))),height=Math.max(490,Math.floor(width*9/16))
  win=new BrowserWindow({title:'Kiedyś To Było',width,height,x:x+Math.floor((w-width)/2),y:y+Math.floor((h-height)/2),
-  minWidth:760,minHeight:490,frame:process.platform!=='linux',autoHideMenuBar:true,resizable:true,fullscreenable:true,fullscreen:process.argv.includes('--fullscreen'),backgroundColor:'#213d80',
+  minWidth:760,minHeight:490,frame:process.platform==='darwin',autoHideMenuBar:true,resizable:true,fullscreenable:true,fullscreen:process.argv.includes('--fullscreen'),backgroundColor:'#213d80',
   webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}})
+ if(process.platform==='win32'){
+  const syncMaximized=()=>win.webContents.send('window-maximized',win.isMaximized())
+  win.on('maximize',syncMaximized)
+  win.on('unmaximize',syncMaximized)
+  win.webContents.on('did-finish-load',syncMaximized)
+ }
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  win.webContents.on('will-navigate',e=>e.preventDefault())
  ipcMain.on('window-action',(e,action)=>{

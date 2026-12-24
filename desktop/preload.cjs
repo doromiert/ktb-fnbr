@@ -1,2 +1,4 @@
 const {contextBridge,ipcRenderer}=require('electron')
-contextBridge.exposeInMainWorld('ktb',{platform:process.platform,transfer:(op,id,connections)=>ipcRenderer.invoke('transfer',op,id,connections),onTransfer:fn=>{ipcRenderer.on('transfer-progress',(_,message)=>fn(message))},core:(op,arg)=>ipcRenderer.invoke('core',op,arg),window:a=>ipcRenderer.send('window-action',a),protons:()=>ipcRenderer.invoke('protons'),bytes:id=>ipcRenderer.invoke('bytes',id),layout:()=>ipcRenderer.invoke('layout'),library:()=>ipcRenderer.invoke('library')})
+contextBridge.exposeInMainWorld('ktb',{platform:process.platform,transfer:(op,id,connections)=>ipcRenderer.invoke('transfer',op,id,connections),onTransfer:fn=>{ipcRenderer.on('transfer-progress',(_,message)=>fn(message))},core:(op,arg)=>ipcRenderer.invoke('core',op,arg),window:a=>ipcRenderer.send('window-action',a),
+ onMaximized:fn=>{ipcRenderer.on('window-maximized',(_,maximized)=>fn(maximized))},
+ protons:()=>ipcRenderer.invoke('protons'),bytes:id=>ipcRenderer.invoke('bytes',id),layout:()=>ipcRenderer.invoke('layout'),library:()=>ipcRenderer.invoke('library')})

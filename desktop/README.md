@@ -1,8 +1,10 @@
-# KTB desktop · beta-1.6
+# KTB desktop · beta-1.7
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
 Arrow keys or the D-pad move across seasons. Enter or A opens Play or Download. M or X opens Manage. Page Up and Page Down or the shoulder buttons switch tabs. Escape or B goes back. F11 or Alt+Enter toggles fullscreen.
+
+On Windows, drag the KTB header to move the window or double-click it to maximize and restore. The buttons on the right minimize, maximize or restore, and close the launcher.
 
 ## Playing a match
 

@@ -1,6 +1,10 @@
 const $=q=>document.querySelector(q)
 const main=$('main'), dialog=$('dialog')
 const paths={
+ minimize:'M4 11h16v2H4Z',
+ maximize:'M4 4h16v16H4Zm2 2v12h12V6Z',
+ restore:'M7 3h14v14h-3v4H3V7h4Zm2 4h9v8h1V5H9ZM5 9v10h11V9Z',
+ close:'M5 3.5 12 10.5 19 3.5 20.5 5 13.5 12 20.5 19 19 20.5 12 13.5 5 20.5 3.5 19 10.5 12 3.5 5Z',
  user:'M12 2a5 5 0 1 1 0 10 5 5 0 1 1 0-10M3 22v-3a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v3Z',
  gear:'M10 1h4l.7 2.7 2.1.9 2.4-1.4 2.8 3-1.4 2.2.8 2L24 11v3l-2.8.7-.8 2 1.3 2.2-2.8 2.8-2.3-1.3-2 .8L14 24h-4l-.7-2.8-2-.8-2.3 1.3-2.8-2.8 1.3-2.2-.8-2L0 14v-3l2.7-.7.8-2L2 6.1l2.8-3 2.4 1.4 2.1-.9ZM12 8a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9',
  full:'M2 2h8v3H5v5H2Zm12 0h8v8h-3V5h-5ZM2 14h3v5h5v3H2Zm17 0h3v8h-8v-3h5Z',
@@ -249,6 +253,16 @@ render()
  }
 })()
 window.ktb?.protons?.().then(list=>{protons=list;})
+// Windows can also maximize or restore through dragging and keyboard shortcuts.
+let maximized=false
+function syncWindowButtons(){
+ const button=$('.windows [data-act="maximize"]')
+ if(!button)return
+ button.title=maximized?'Restore':'Maximize'
+ button.setAttribute('aria-label',button.title)
+ button.innerHTML=icon(maximized?'restore':'maximize')
+}
+window.ktb?.onMaximized?.(value=>{maximized=value;syncWindowButtons()})
 window.ktb?.layout?.().then(layout=>{
  const [left,right]=layout.split(':')
  const group=(value,side)=>{
@@ -262,6 +276,14 @@ window.ktb?.layout?.().then(layout=>{
  $('.windows').remove()
  group(left,'afterbegin')
  group(right,'beforeend')
+ if(ktb.platform==='win32'){
+  for(const [action,label] of [['min','Minimize'],['close','Close']]){
+   const button=$('.windows [data-act="'+action+'"]')
+   button.title=label
+   button.innerHTML=icon(label.toLowerCase())
+  }
+  syncWindowButtons()
+ }
 })
 function navigate(key){
  const focus=document.activeElement
