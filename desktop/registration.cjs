@@ -1,6 +1,6 @@
 const fs=require('node:fs/promises')
 const p=require('node:path')
-const {randomUUID}=require('node:crypto')
+const {randomBytes,randomUUID}=require('node:crypto')
 const {setTimeout:wait}=require('node:timers/promises')
 const catalog=require('../catalog.json')
 
@@ -8,9 +8,19 @@ const executable='FortniteGame\\Binaries\\Win64\\FortniteClient-Win64-Shipping.e
 const client='-epicapp=Fortnite -epicenv=Prod -epicportal -SkipPatchCheck'
 const fields=['Name','Path','Executable','ClientArguments','ServerArguments','UseHttpProxy','ExtraServers']
 
+// Match the bundled Core SettingsStore v4. The host installs managed
+// components on Start(). Never derive a player name from a Windows login.
+function windowsDefaults(){
+ return {Version:4,SetupComplete:false,Builds:[],SelectedBuild:'',PlayerName:'',
+  Backend:{Source:'Managed',UseRemote:false,Port:5595},
+  Servers:{Enabled:true,Instances:0,BattleRoyaleInstances:1,SwitchIdleServers:false},
+  Dlls:{Source:'Release'}}
+}
+
 // All desktop writers take the same short-lived lock. Core itself uses file
 // replacement, so check the source bytes again before committing our edit.
-async function updateSettings(file,edit,{retries=0}={}){
+async function updateSettings(file,edit,{retries=0,create=false}={}){
+ if(create)await fs.mkdir(p.dirname(file),{recursive:true})
  const lock=file+'.ktb-lock'
  let handle
  for(let n=0;!handle;n++){
@@ -23,16 +33,26 @@ async function updateSettings(file,edit,{retries=0}={}){
  }
  try{
   for(let n=0;;n++){
-   if(!(await fs.lstat(file)).isFile())throw Error('Core settings must be a regular file.')
-   const original=await fs.readFile(file,'utf8')
+   const info=await fs.lstat(file).catch(e=>{if(!create||e.code!=='ENOENT')throw e})
+   if(info&&!info.isFile())throw Error('Core settings must be a regular file.')
+   const original=info?await fs.readFile(file,'utf8'):null
    let s
-   try{s=JSON.parse(original.replace(/^\uFEFF/,''))}
+   try{s=info?JSON.parse(original.replace(/^\uFEFF/,'')):windowsDefaults()}
    catch{throw Error('Core settings could not be read. Repair the file before retrying.')}
+   if(create&&s&&!s.SetupComplete&&(s.SetupComplete===false||Array.isArray(s.Builds))){
+    const defaults=windowsDefaults()
+    for(const key of ['Builds','Servers','Backend','Dlls'])s[key]??=defaults[key]
+   }
    if(!Array.isArray(s?.Builds))throw Error('Finish setting up Core first.')
    if(await edit(s)===false)return
    const tmp=file+'.ktb-'+randomUUID()
    try{
     await fs.writeFile(tmp,JSON.stringify(s,null,2),{flag:'wx',mode:0o600})
+    if(!info){
+     // Publish a complete file exclusively, even if Core's wizard raced us.
+     try{await fs.link(tmp,file);return}
+     catch(e){if(e.code==='EEXIST'&&n<retries)continue;throw e}
+    }
     if(await fs.readFile(file,'utf8')!==original){
      if(n<retries)continue
      throw Error('Core settings changed during the save. Reopen this panel and try again.')
@@ -65,7 +85,7 @@ async function applyBuild(root,s,data){
  b.ExecutablePath=p.win32.join(b.Path,b.Executable)
 }
 
-async function registerInstalled(root,file,id){
+async function registerInstalled(root,file,id,platform=process.platform){
  const item=catalog.find(b=>b.id===id)
  if(!item)throw Error('Unknown catalog build.')
  const basename='CL-'+id,folder=p.join(root,'builds',basename)
@@ -77,7 +97,7 @@ async function registerInstalled(root,file,id){
  const exe=p.join(folder,...executable.split('\\'))
  if(await fs.realpath(exe)!==p.join(actual,...executable.split('\\')))throw Error('The installed executable is linked elsewhere.')
  let location=folder
- if(process.platform==='linux'){
+ if(platform==='linux'){
   location='Z:'+folder.replaceAll('/','\\')
   for(const prefix of ['C:\\Chapter1','C:\\users\\steamuser\\Desktop']){
    const candidate=p.win32.join(prefix,basename)
@@ -85,19 +105,28 @@ async function registerInstalled(root,file,id){
   }
  }
  await updateSettings(file,async s=>{
+  const setup=platform==='win32'&&!s.SetupComplete
+  if(setup){
+   if(!s.PlayerName?.trim()){
+    s.PlayerName='KTB'+randomBytes(4).toString('hex')
+    if(!s.Password&&!s.Backend.UseRemote)s.Password=randomBytes(18).toString('hex')
+   }
+   s.SetupComplete=true
+  }
   const found=s.Builds.find(x=>String(x.Changelist)===id)
   if(found){
    const existing=found.Path&&await fs.realpath(nativeFolder(root,found.Path)).catch(()=>null)
    if(existing!==actual)throw Error('This version already has another folder in Core. Check its path in Manage.')
    if(!found.Executable||!await fs.stat(p.join(existing,...found.Executable.split(/[\\/]/))).then(f=>f.isFile(),()=>false))
     throw Error('The saved executable is missing. Check it in Manage.')
-   return false
+   if(setup&&!s.SelectedBuild)s.SelectedBuild=found.Name
+   return setup
   }
   await applyBuild(root,s,{id,Name:'Fortnite '+item.v+' (CL-'+id+')',Path:location,Executable:executable,
    ClientArguments:client+' -NoSplash -NoLoadingScreen -enablehighdpi',
    ServerArguments:client+' -nullrhi -nosplash -nosound -McpRegion=NA',
    UseHttpProxy:true,ExtraServers:0})
   if(!s.SelectedBuild)s.SelectedBuild=s.Builds.at(-1).Name
- },{retries:2})
+ },{retries:2,create:platform==='win32'})
 }
-module.exports={fields,nativeFolder,applyBuild,registerInstalled,updateSettings}
+module.exports={windowsDefaults,fields,nativeFolder,applyBuild,registerInstalled,updateSettings}

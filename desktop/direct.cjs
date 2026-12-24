@@ -2,7 +2,7 @@ const fs=require('node:fs/promises')
 const p=require('node:path')
 const {promisify}=require('node:util')
 const {execFile,spawn}=require('node:child_process')
-const {nativeFolder,updateSettings}=require('./registration.cjs')
+const {nativeFolder,updateSettings,registerInstalled}=require('./registration.cjs')
 const {seedBackend}=require('./backend-defaults.cjs')
 const execute=promisify(execFile)
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -50,6 +50,14 @@ async function direct({root,file,id,opts,protonPaths,host=hostFile,platform=proc
  if(!['linux','win32'].includes(platform))throw Error('Playing requires Windows or Linux with Proton.')
  if(typeof id!=='string'||!/^\d+$/.test(id))throw Error('Invalid build')
  await fs.access(host).catch(()=>{throw Error('KtbHost.exe is missing. Build the session host or install the complete KTB package.')})
+ if(platform==='win32'){
+  const {stdout}=await exec('tasklist.exe',['/FO','CSV','/NH'],{windowsHide:true,timeout:5000})
+  if(/^"(?:CoreLauncher|KtbHost|FortniteClient-Win64-Shipping)\.exe"/im.test(stdout))throw Error('Close the running game and Core before switching builds.')
+  // Repair pre-1.9 downloads on Play, before reading Core's settings.
+  const marker=p.join(root,'builds','CL-'+id,'.chapter1-managed')
+  if(await fs.lstat(marker).catch(e=>{if(e.code!=='ENOENT')throw e}))
+   await registerInstalled(root,file,id,platform)
+ }
  const settings=JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,''))
  const build=settings.Builds.find(b=>String(b.Changelist)===id)
  if(!settings.SetupComplete)throw Error('Complete the initial Core setup before playing.')
@@ -64,9 +72,6 @@ async function direct({root,file,id,opts,protonPaths,host=hostFile,platform=proc
   args=linuxArgs(root,session.host,id,opts,await protonPaths())
   if(session.script)args[args.length-1]=session.script
   await ensureBackend(root,settings.Backend,exec,ready)
- }else{
-  const {stdout}=await exec('tasklist.exe',['/FO','CSV','/NH'],{windowsHide:true,timeout:5000})
-  if(/^"(?:CoreLauncher|KtbHost|FortniteClient-Win64-Shipping)\.exe"/im.test(stdout))throw Error('Close the running game and Core before switching builds.')
  }
  await updateSettings(file,latest=>{
   if(JSON.stringify(latest.Builds.find(x=>String(x.Changelist)===id))!==JSON.stringify(build)||JSON.stringify(latest.Backend)!==JSON.stringify(settings.Backend))throw Error('Settings changed. Review them before starting.')

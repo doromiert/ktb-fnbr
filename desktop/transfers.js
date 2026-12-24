@@ -138,7 +138,7 @@ window.ktb?.onTransfer?.(message=>{
  }
  if(message.registrationError){
   downloadStatus.hidden=false
-  downloadStatus.textContent='Installed · Finish Core setup'
+  downloadStatus.textContent='Installed · Registration issue'
   downloadStatus.dataset.unregistered=b.id
   downloadStatus.dataset.error=message.registrationError
   return notify('Build installed. Open the footer to retry Core registration.')
@@ -165,7 +165,7 @@ function transferDetail(){
  if(!job){
   const id=downloadStatus.dataset.unregistered
   const b=builds.find(x=>x.id===id)
-  if(b)return show('Installed · Core setup','<p>'+title(b.s)+' · v'+b.v+'</p><p>'+esc(downloadStatus.dataset.error)+'</p>'+act('reveal-'+id,'Open folder','blue')+act('register-'+id,'Retry registration','blue')+act('manage-'+b.s,'Manage','blue'))
+  if(b)return show('Installed · Registration issue','<p>'+title(b.s)+' · v'+b.v+'</p><p>'+esc(downloadStatus.dataset.error)+'</p>'+act('reveal-'+id,'Open folder','blue')+act('register-'+id,'Retry registration','blue')+act('manage-'+b.s,'Manage','blue'))
   return show('Transfer failed','<p>'+esc(downloadStatus.dataset.error)+'</p>'+act('season-'+downloadStatus.dataset.season,'Back to builds','blue'))
  }
  const downloading=job.op==='download'

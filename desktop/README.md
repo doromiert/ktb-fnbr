@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.8
+# KTB desktop · beta-1.9
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -8,7 +8,7 @@ On Windows, drag the KTB header to move the window or double-click it to maximiz
 
 ## Playing a match
 
-Run the initial Core setup for your platform and register your builds before using Play. KTB uses the selected build, account and hosting settings. The local Battle Royale slot starts before Save the World. On a backend that lists sessions, the launcher waits for the slot to register before opening the client. A stalled first boot gets one early retry after 60 seconds with Core’s default timeout. A remote connection or disabled hosting skips this wait. The footer shows startup progress.
+On Windows, download a build and press **Play**. On Linux, run the initial Core setup and register your builds first. KTB uses the selected build, account and hosting settings. The local Battle Royale slot starts before Save the World. On a backend that lists sessions, the launcher waits for the slot to register before opening the client. A stalled first boot gets one early retry after 60 seconds with Core’s default timeout. A remote connection or disabled hosting skips this wait. The footer shows startup progress.
 
 **Stop** appears on the active season when the beta session host is running. It closes the local client after confirmation. The host stays alive while other players finish. Sessions started with an older host need to be relaunched once before the card can control them.
 
@@ -22,11 +22,13 @@ Existing settings stay in place. To change the delay, open **Admin → Matchmaki
 - Servers reads local sessions. A restart asks for confirmation, checks that the sessions are idle and targets the corresponding supervised Linux server processes. Core is responsible for replacing them.
 - Logs reads the last 256 KiB of a log and refreshes it periodically. Linux backend output comes from the user journal when available. Check copied text before sharing.
 - Profile and hosting saves update Core settings for the next start. A blank password preserves the current password. Core stores the password in its local settings file. Avoid editing the same settings concurrently in Core.
-- Manage edits Core build definitions. Remove from Core leaves files on disk. Individual Linux launch profiles are stored in the desktop app data directory. Gamescope window and output options apply when Gamescope is enabled. Play uses the packaged KTB session host and an existing Core installation. Configure the Core backend, builds and account before the first launch.
+- Manage edits Core build definitions. Remove from Core leaves files on disk. Individual Linux launch profiles are stored in the desktop app data directory. Gamescope window and output options apply when Gamescope is enabled. Play uses the packaged KTB session host. Windows initializes missing Core settings for verified KTB downloads.
 
 ### Install Manager
 
-**Windows x64** runs the installer in the portable EXE. Choose a season, click **Download**, and select the version. If you have not set up Core yet, click **Installed · Finish Core setup → Open folder**. Use this folder in the Windows Core setup wizard. Close Core, then click **Retry registration** and **Play** in KTB. Windows uses the bundled native session host. No WSL, Proton, Python or virtual machine is required.
+**Windows x64** uses the portable EXE. Choose a season, click **Download**, select a version, then click **Play** when installed. KTB also registers older managed downloads when you first play them. Close the separate Core Launcher if it is running.
+
+On a clean PC, KTB creates a local player with a generated name and password and enables one Battle Royale server. Use **Player profile** to change the name or password. Existing profiles, remote connections and custom launch settings are preserved. The first launch requires internet access while the host installs Core components, Node.js and the local backend. Watch the footer for progress or open **Logs → Launcher**.
 
 **macOS** downloads, resumes, verifies, extracts and deletes managed builds directly. Choose **Finder** to open the installed folder. These archives contain the Windows client. KTB cannot run that executable natively on macOS.
 

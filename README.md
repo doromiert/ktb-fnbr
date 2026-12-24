@@ -1,10 +1,10 @@
 # Kiedyś To Było · KTB FNBR
 
-Play Chapter 1 private matches solo or with friends. KTB adds a Linux build manager, graphics presets, match controls, a CoreV2 bot patch and an optional Linux voice teammate. The host runs the game server and backend. **Friends only need Core Launcher and the exact same Fortnite build.** Windows and Linux players can use the same host.
+Play Chapter 1 private matches solo or with friends. KTB adds a Linux build manager, graphics presets, match controls, a CoreV2 bot patch and an optional Linux voice teammate. The host runs the game server and backend. **Friends need the same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Windows beta 1.8](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.8)** · **[Linux and macOS beta 1.6](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.6)** · [Launcher setup and controls](desktop/README.md)
+**[Windows beta 1.9](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.9)** · **[Linux and macOS beta 1.6](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.6)** · [Launcher setup and controls](desktop/README.md)
 
-Linux and Windows can launch games after the initial Core setup. The macOS apps support management only. The optional KTB bot changes require a separate server patch.
+Windows sets up Core automatically. Linux needs initial Core setup. The macOS apps support management only. The optional KTB bot changes require a separate server patch.
 
 This independent project has no affiliation with Epic Games. Supply your own game files. No Fortnite content, compiled game DLLs, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
 
@@ -18,12 +18,11 @@ This independent project has no affiliation with Epic Games. Supply your own gam
 
 ## Windows
 
-On Windows 10 or 11 x64, use the KTB portable EXE to download and install a build directly. Windows needs no WSL, Proton or VM. If you already configured Core, close Core before using **Play** in KTB. For first-time setup, choose **Open folder** in the installation status and follow these steps.
+On Windows 10 or 11 x64, open the portable EXE, download a version and click **Play** on its season. KTB registers the downloaded build, including builds installed with older releases. Close any running Core Launcher before playing.
 
-1. Download [CoreLauncher.exe](https://github.com/PongooDev/Core-Launcher/releases/latest) and run it from a writable folder.
-2. Choose a player name and the build folder containing both `Engine` and `FortniteGame`. For example, Season 3 v3.6 is CL-4019403. Compare changelists with your friend.
-3. For solo or hosting, select **Run my own backend**. To join, select **Connect to a friend's backend** and enter the host address. Press **Install**, then **Continue**.
-4. For a standard match, proceed to [host solo](#host-solo) or [join a host](#join-a-host). To use KTB bots, the host builds and selects the [patched DLLs](#build-the-host-patch) before starting a server.
+The bundled host downloads the required components from Core and Node.js on first use. Keep the internet connection active and watch the footer for progress. New profiles start with one local Battle Royale server, a generated player name and a random password stored in Core’s local settings. You can change these in **Player profile**. KTB keeps existing Core accounts, connections and server settings.
+
+To join a friend, choose **Servers → Play on → Join a friend**, enter the host address and save the connection before pressing **Play**. For optional custom bots, the host can use the [patched DLLs](#build-the-host-patch).
 
 Only the optional patch and graphics tools require the KTB checkout on Windows. The Linux launch scripts, manager and voice service use Linux-specific dependencies.
 
@@ -65,6 +64,8 @@ If Steam lives elsewhere, set `STEAM_COMPAT_CLIENT_INSTALL_PATH` to the director
 
 ## Host solo
 
+On a fresh Windows profile, **Play** already starts one local Battle Royale server and then the client. For manual hosting in Core Launcher, use the steps below.
+
 1. Keep remote access off. Under **Servers**, enable a single Battle Royale server for the selected build. Wait for **Server ready**. Initial server assets may take time to download.
 2. In Core's local **Admin panel**, configure Battle Royale bots and difficulty if desired. Set the player AI count above zero for opponents. Team fill is a separate setting.
 3. Press **Play**, choose Battle Royale, select Solos and ready up. For the optional [voice teammate](voice/README.md), use a patched host and Duos with Fill. Voice is off by default. It can send transcripts and game state to Codex and consume your allowance.
@@ -85,7 +86,7 @@ When done, turn remote access off, remove the temporary router and firewall rule
 
 ## Join a host
 
-On either platform, use **Settings → Backend → A friend's backend**. Enter the host's address with port if nonstandard, choose **Test connection**, **Save to list**, then **Save**. Use a distinct player name. Press **Play**. Form a party, select the same playlist and ready up. For two humans, choose Duos without bot Fill. If the lobby works but joining times out, check both UDP ports, the advertised game address and matching build numbers.
+In KTB, open **Servers → Play on → Join a friend**, enter the address and save the connection. In the separate Core Launcher, use **Settings → Backend → A friend's backend**. Enter the host's address with port if nonstandard, choose **Test connection**, **Save to list**, then **Save**. Use a distinct player name. Press **Play**. Form a party, select the same playlist and ready up. For two humans, choose Duos without bot Fill. If the lobby works but joining times out, check both UDP ports, the advertised game address and matching build numbers.
 
 ## Build the host patch
 

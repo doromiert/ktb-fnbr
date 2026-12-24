@@ -74,7 +74,7 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
     send({phase:'Registering in Core',key,op})
     try{await register(key)}
     catch(e){
-     registrationError=e.code==='ENOENT'?'Finish local Core setup, then retry registration.':
+     registrationError=e.code==='ENOENT'&&platform==='linux'?'Finish local Core setup, then retry registration.':
       e.code?'Could not save Core settings. Check the settings folder and retry.':e.message
     }
    }

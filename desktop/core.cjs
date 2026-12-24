@@ -16,10 +16,17 @@ const write=async(f,obj)=>{
  await fs.writeFile(tmp,JSON.stringify(obj,null,2),{mode:0o600})
  await fs.rename(tmp,f)
 }
-const {fields,nativeFolder,applyBuild,updateSettings,registerInstalled}=require('./registration.cjs')
+const {windowsDefaults,fields,nativeFolder,applyBuild,updateSettings,registerInstalled}=require('./registration.cjs')
 const redact=s=>s.replace(/((?:auth_password|password|authorization|access_token|refresh_token|client_secret|token)["']?\s*[:=]\s*)(?:"[^"]*"|[^\s,]+)/ig,'$1[hidden]').replace(/Bearer\s+\S+/gi,'Bearer [hidden]')
 async function config(){
- const s=await current()
+ const s=await current().catch(e=>{
+  if(process.platform!=='win32'||e.code!=='ENOENT')throw e
+  return windowsDefaults()
+ })
+ if(process.platform==='win32'&&s.SetupComplete===false){
+  s.Servers??=windowsDefaults().Servers
+  s.Builds??=[]
+ }
  return {name:s.PlayerName,connection:{remote:!!s.Backend?.UseRemote,address:s.Backend?.Remote?.Address||''},servers:{stw:s.Servers.Instances,br:s.Servers.BattleRoyaleInstances,hosting:s.Servers.Enabled,idle:s.Servers.SwitchIdleServers},profiles:await profiles(),builds:await Promise.all(s.Builds.map(async b=>({id:String(b.Changelist),available:!!(b.Path&&b.Executable)&&await fs.stat(p.join(nativeFolder(root,b.Path),...b.Executable.split(/[\\/]/))).then(f=>f.isFile(),()=>false),...Object.fromEntries(fields.map(k=>[k,b[k]]))})))}
 }
 async function tail(path){
@@ -101,7 +108,7 @@ async function save(kind,data){
    all[data.id]={Proton:data.Proton,Gamescope:data.Gamescope,Display:data.Display,Resolution:data.Resolution}
    await write(prefsFile,all)
   }else throw Error('Unknown settings')
- })
+ },{create:process.platform==='win32'})
  return 'Saved for the next Core start'
 }
 let launching=false

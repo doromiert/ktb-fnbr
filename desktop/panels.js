@@ -1,3 +1,4 @@
+let startingBuild=null
 let serverPrefs={stw:1,br:1,hosting:true,idle:true},profiles={},configs=[],logName='Launcher',lines='',logTimer,serverTimer,logVersion=0
 async function core(op,arg){
  const result=await window.ktb?.core?.(op,arg)
@@ -112,6 +113,8 @@ async function panelAction(a){
    return
   }
   if(a==='launch'){
+   if(!selected||startingBuild)return
+   const id=startingBuild=selected.id
    dialog.close()
    const footer=$('footer .preview')
    const versionLabel=footer.textContent
@@ -119,25 +122,31 @@ async function panelAction(a){
    footer.textContent='Checking Core…'
    try{
     const previous=await core('log','Launcher').catch(()=>'')
-    const result=await core('launch',selected.id)
+    const result=await core('launch',id)
+    if(window.ktb?.platform==='win32')await loadCore()
     notify(result)
     footer.textContent='Starting Fortnite…'
     let seenSession=false
     while(Date.now()-started<210000){
      await new Promise(resolve=>setTimeout(resolve,950))
      const log=await core('log','Launcher').catch(()=>'')
-     if(liveGame?.id===selected.id)seenSession=true
+     if(liveGame?.id===id)seenSession=true
      if(log===previous)continue
-     const section=log.slice(log.lastIndexOf('KTB: preparing CL-'+selected.id))
+     const pos=log.lastIndexOf('KTB: preparing CL-'+id)
+     if(pos<0)continue
+     const section=log.slice(pos)
      if(section.includes('KTB: Play failed'))throw Error('Game startup failed. Check Launcher in Logs.')
      if(section.includes('KTB: game started')){notify('Fortnite started');return}
      if(seenSession&&!liveGame){notify('Launch cancelled');return}
      if(section.includes('KTB: Battle Royale registered'))footer.textContent='Server ready · Starting Fortnite…'
+     else if(section.includes('Installing Core-Backend')&&!section.includes('Backend: listening on port'))footer.textContent='Installing Core backend…'
+     else if(section.includes('Downloading Node.js')&&!section.includes('Installing Core-Backend'))footer.textContent='Installing Node.js…'
+     else if(/Downloading .*\.dll/i.test(section)&&!section.includes('Backend: listening on port'))footer.textContent='Downloading Core components…'
      else if(section.includes('KTB: waiting for Battle Royale'))footer.textContent='Starting Battle Royale · '+Math.floor((Date.now()-started)/1000)+'s'
      else if(section.includes('KTB: preparing'))footer.textContent='Preparing game…'
     }
     notify('Startup is taking longer than expected. Check Launcher in Logs.')
-   }finally{footer.textContent=versionLabel}
+   }finally{startingBuild=null;footer.textContent=versionLabel}
    return
   }
   if(a.startsWith('forget-')){

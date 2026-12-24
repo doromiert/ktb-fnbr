@@ -71,7 +71,7 @@ function show(title,html){
 dialog.addEventListener('close',()=>document.body.append($('#toast')))
 let installedVersion,updateTag,checkingUpdate=false
 function offerUpdate(manual=false){
- if(!updateTag||dialog.open||(!manual&&(page!==0||liveGame||!document.hasFocus())))return
+ if(!updateTag||dialog.open||startingBuild||(!manual&&(page!==0||liveGame||!document.hasFocus())))return
  const tag=updateTag
  updateTag=null
  show('KTB update available','<div class="update"><p>Installed · '+esc(installedVersion)+'</p>'+
@@ -226,7 +226,11 @@ function run(a){
   return
  }
  if(a==='confirm-stop')return
- if(a.startsWith('play-'))selected=builds.find(b=>b.installed&&b.id===a.slice(5))
+ if(a.startsWith('play-')){
+  if(startingBuild)return notify('A game is already starting.')
+  selected=builds.find(b=>b.installed&&b.id===a.slice(5))
+  if(selected&&window.ktb?.platform==='win32')return panelAction('launch')
+ }
  if(a.startsWith('play-')&&selected)return show('Launch '+title(selected.s)+'?', '<p>v'+selected.v+' · '+esc(prefs.host==='Join a friend'?prefs.address:prefs.host)+'</p><p>Starts Fortnite with your configured server settings.</p>'+act('launch','START','play')+act('dismiss','Cancel','blue'))
  dialog.close()
  notify('This action requires the desktop launcher.')
