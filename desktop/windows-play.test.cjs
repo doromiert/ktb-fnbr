@@ -126,3 +126,45 @@ test('Windows Play launches in one click and ignores repeated clicks during setu
  assert.equal(await page.locator('dialog').isVisible(),false)
  await page.waitForFunction(()=>document.querySelector('#toast').textContent==='Fortnite started')
 })
+
+test('Windows Play sets fast matchmaking and bots once and passes cosmetics in separate startup config',async t=>{
+ const {play,file}=await fixture(t)
+ const data=p.join(p.dirname(file),'Backend','data')
+ const settings=p.join(data,'settings.json'),config=p.join(data,'ktb-config.json')
+ await play()
+ assert.deepEqual(JSON.parse(await fs.readFile(settings)),{matchmakingGatherSeconds:0,warmupSeconds:10,bots:{forcePlayerAIs:true,count:100}})
+ assert.deepEqual(JSON.parse(await fs.readFile(config)),{giveAllCosmetics:true})
+ const custom={matchmakingGatherSeconds:0,warmupSeconds:120,bots:{forcePlayerAIs:false,count:0}}
+ await fs.writeFile(settings,JSON.stringify(custom))
+ await fs.writeFile(config,'{"giveAllCosmetics":false}')
+ await play()
+ assert.deepEqual(JSON.parse(await fs.readFile(settings)),custom)
+ assert.equal(JSON.parse(await fs.readFile(config)).giveAllCosmetics,false)
+})
+
+test('Upgrade the 1.9 seed and untouched Core values once, keeping user settings',async t=>{
+ for(const bots of [undefined,{count:0,forcePlayerAIs:false,level:8},{count:48,forcePlayerAIs:true,level:9}]){
+  const {play,file}=await fixture(t)
+  const data=p.join(p.dirname(file),'Backend','data')
+  const settings=p.join(data,'settings.json')
+  await fs.mkdir(data,{recursive:true})
+  const previous={matchmakingGatherSeconds:0,...(bots?{warmupSeconds:120,bots}:{}),other:true}
+  await fs.writeFile(settings,JSON.stringify(previous))
+  await play()
+  const current=JSON.parse(await fs.readFile(settings))
+  assert.deepEqual(current,{...previous,warmupSeconds:10,bots:{...bots,forcePlayerAIs:true,count:bots?.count||100}})
+ }
+})
+
+test('Windows leaves custom backend data and non-KTB matchmaking settings alone',async t=>{
+ const {play,file,root}=await fixture(t)
+ const dir=p.join(root,'custom')
+ const settings=p.join(dir,'settings.json')
+ await fs.mkdir(dir)
+ const custom='{"matchmakingGatherSeconds":10,"warmupSeconds":35,"bots":{"count":0}}'
+ await fs.writeFile(settings,custom)
+ await updateSettings(file,s=>{s.Backend.DataFolder=dir},{create:true})
+ await play()
+ assert.deepEqual(await fs.readdir(dir),['settings.json'])
+ assert.equal(await fs.readFile(settings,'utf8'),custom)
+})

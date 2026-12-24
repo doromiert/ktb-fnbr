@@ -26,7 +26,7 @@ test('Core preferences, log redaction and local-only operations in an isolated i
  const save=(kind,data)=>call('save',{kind,data})
  assert(!JSON.stringify(await call('config')).includes('original'))
  assert(!(await call('log','Launcher')).includes('placeholder'))
- assert.deepEqual(await call('sources'),['Launcher','Backend','Server 1'])
+ assert.deepEqual(await call('sources'),['Launcher','Backend',...(process.platform==='win32'?['Last client exit']:[]),'Server 1'])
  await assert.rejects(handler({senderFrame:'admin'},'config'))
  assert.equal(await call('open-installs','../other'),true)
  assert((await fs.stat(path.join(root,'builds'))).isDirectory())
@@ -68,4 +68,17 @@ test('Stop is scoped to a live, matching KTB client and preserves guests',async 
  await assert.rejects(stop(root,status),/Other players/)
  await fs.utimes(file,1,1)
  assert.equal(await session(root),null)
+})
+test('Client exit uses the matching PID and keeps previous-session diagnostics free of account details',async()=>{
+ const {clientExit}=require('./client-exit.cjs')
+ const files={
+  'Launcher.log':'KTB: preparing CL-4019403',
+  'Launcher.previous.log':'KTB: preparing CL-4629139\nClient Secret: pid 24 exited with 0x00000000 after 00:01:00\nClient Secret: pid 42 exited with 0xC0000005 after 00:04:17',
+  'Client_log_42.txt':'-AUTH_PASSWORD=secret\nException 0xC0000005 at FortniteClient-Win64-Shipping.exe+0x100 (thread 60)\n'
+ }
+ const summary=await clientExit('logs',async file=>files[path.basename(file)])
+ assert.match(summary,/CL-4629139/)
+ assert.match(summary,/42 exited with 0xC0000005 after 00:04:17/)
+ assert.match(summary,/FortniteClient-Win64-Shipping.exe\+0x100/)
+ assert.doesNotMatch(summary,/secret|password/i)
 })

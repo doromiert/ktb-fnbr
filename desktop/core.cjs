@@ -39,6 +39,7 @@ async function tail(path){
 }
 async function sources(){
  const map={Launcher:p.join(logs,'Launcher.log'),Backend:p.join(logs,'Backend.log')}
+ if(process.platform==='win32')map['Last client exit']=null
  const launcher=await tail(map.Launcher).catch(()=>'')
  for(const [,name,pid] of launcher.matchAll(/(Server \d+|Client [^:\n]+): (?:started \(pid |pid )(\d+)/g)){
   map[name]=(name.startsWith('Server')?'Server':'Client')+'_log_'+pid+'.txt'
@@ -48,6 +49,7 @@ async function sources(){
 async function log(name){
  const files=await sources()
  if(!Object.hasOwn(files,name))throw Error('Log unavailable')
+ if(name==='Last client exit')return require('./client-exit.cjs').clientExit(logs,tail)
  if(name==='Backend'&&process.platform==='linux'){
   const output=await exec('journalctl',['--user','-u','fortnite-ch1-backend','-n','350','--no-pager','-o','cat'],{timeout:2500}).catch(()=>null)
   if(output?.stdout.trim()&&!output.stdout.includes('-- No entries --'))return redact(output.stdout.slice(-262144))

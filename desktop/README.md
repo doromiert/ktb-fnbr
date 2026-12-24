@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.9
+# KTB desktop · beta-1.10
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -15,6 +15,17 @@ On Windows, download a build and press **Play**. On Linux, run the initial Core 
 New local backends started by KTB use a **0-second queue gather time**. A ready server can assign the first party immediately. Join the same party before queuing with friends, or add a delay to let separate parties queue together. Server startup, travel and island warmup still take time.
 
 Existing settings stay in place. To change the delay, open **Admin → Matchmaking → Queue Gather Time (Seconds)**, enter the desired value and click **Save Matchmaking Config**. The next match uses the new value without restarting Core.
+
+## Windows local matches
+
+With the default managed Core installation, press **Play** to use the bundled KTB server for advanced bot behavior and fast spawning. Look for “advanced bots and fast fill selected” under **Logs → Launcher**. The server log shows the actual bot count at aircraft departure. The managed client and redirect still receive upstream updates. A custom DLL folder or repository takes precedence.
+
+- **Match controls** starts with **Enable opponents** on and a **Bot limit** of **100**. A standard Solo match fits one player and up to 99 bots. Playlist limits and time available to load bots can lower this number.
+- **Admin → Matchmaking** starts with 0 seconds gathering parties and 10 seconds of warmup. Increase warmup if your PC needs more time to spawn bots.
+- The backend grants every local account the Battle Royale cosmetics available to the selected build. To turn this off, close the game and host, set `giveAllCosmetics` to `false` in `%LOCALAPPDATA%\Core-Launcher\Backend\data\ktb-config.json` and press **Play** again. Core removes automatically granted items that were never earned or purchased. A backend with its own `config.json` keeps using it.
+- On the first Play after beta 1.9, a zero-gather configuration with stock disabled bots at zero gets the new bot defaults. A stock 120-second warmup becomes 10 seconds. Later edits persist, even if you turn bots off. Remote, external and custom data folders keep their own rules.
+
+If the game closes mid-match, **Logs → Last client exit** shows the build, exit code, elapsed time and any recorded exception from the current or previous session. The matching client log is under **Open logs folder → Core**. Review logs before sharing them.
 
 ## Live features
 
@@ -60,6 +71,8 @@ npm --prefix desktop run test:package
 ```
 
 For direct Play on Linux and Windows, install the .NET 10 SDK, Git, Bash and tar. Build the Windows session host first with `bash desktop/build-host.sh`. This compiles the hosting library at the pinned upstream revision and places the standalone helper and its license in `desktop/local/host/`. The Linux and Windows packagers include the pair when available. Set `KTB_REQUIRE_HOST=1` to fail a build if the helper is missing. Without it, the launcher can still manage an existing installation. No game, accounts, private fonts, logs or backend installation ship in these packages.
+
+For the Windows server, run `./desktop/build-bots.ps1` from a clean checkout in a Visual Studio 2022 developer PowerShell with Python 3, Git, MSVC v143 and the Windows SDK installed. It builds the pinned CoreV2 checkout with KTB’s patch. Set `KTB_REQUIRE_BOTS=1` and `KTB_REQUIRE_HOST=1` for Windows releases. Distribute the corresponding patched source and licenses with the build.
 
 | Platform | Build on that platform | Output |
 | --- | --- | --- |

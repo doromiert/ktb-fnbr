@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Core.Launcher.Hosting;
 using Core.Launcher.Hosting.Builds;
+using Core.Launcher.Hosting.Dlls;
+using Core.Launcher.Hosting.Settings;
 using Core.Launcher.Hosting.Servers;
 
 if (args is not [var id] || !int.TryParse(id, out var changelist) || changelist <= 0)
@@ -37,6 +39,20 @@ try
         return 5;
     }
     host.Log.Write($"KTB: preparing CL-{changelist}");
+    // Only the Windows package carries this server. Keep Core's managed
+    // client and redirect updates and respect explicitly chosen DLL sources.
+    var server = Path.Combine(AppContext.BaseDirectory, "bots", "Core.dll");
+    if (File.Exists(server) && !settings.Backend.UseRemote && settings.Servers.Enabled &&
+        settings.Dlls.Source == DllSource.Release &&
+        settings.Dlls.Repository.Equals("PongooDev/CoreV2", StringComparison.OrdinalIgnoreCase))
+    {
+        host.Dlls.Configure(settings.Dlls);
+        host.Dlls.KtbServer = server;
+        host.Log.Write($"KTB: advanced bots and fast fill selected ({host.Dlls.Resolve(DllRole.Server)})");
+    }
+    var config = Path.Combine(paths.BackendData, "ktb-config.json");
+    if (LauncherHost.ManagesBackend(settings.Backend) && settings.Backend.DataFolder.Length == 0 && File.Exists(config))
+        host.Backend.KtbConfig = config;
     host.Start();
     if (!settings.Backend.UseRemote && settings.Servers.Enabled &&
         settings.Servers.BattleRoyaleInstances > 0 && KnownBuilds.HasBattleRoyale(changelist))

@@ -2,11 +2,11 @@
 
 Play Chapter 1 private matches solo or with friends. KTB adds a Linux build manager, graphics presets, match controls, a CoreV2 bot patch and an optional Linux voice teammate. The host runs the game server and backend. **Friends need the same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Windows beta 1.9](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.9)** · **[Linux and macOS beta 1.6](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.6)** · [Launcher setup and controls](desktop/README.md)
+**[Windows beta 1.10](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.10)** · **[Linux and macOS beta 1.6](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.6)** · [Launcher setup and controls](desktop/README.md)
 
-Windows sets up Core automatically. Linux needs initial Core setup. The macOS apps support management only. The optional KTB bot changes require a separate server patch.
+Windows sets up Core automatically. Linux needs initial Core setup. The macOS apps support management only. Windows includes the KTB server patch for local matches. Linux hosts can build it separately.
 
-This independent project has no affiliation with Epic Games. Supply your own game files. No Fortnite content, compiled game DLLs, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
+This independent project has no affiliation with Epic Games. Supply your own game files. No Fortnite game files, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
 
 | Goal | Start here |
 | --- | --- |
@@ -20,11 +20,13 @@ This independent project has no affiliation with Epic Games. Supply your own gam
 
 On Windows 10 or 11 x64, open the portable EXE, download a version and click **Play** on its season. KTB registers the downloaded build, including builds installed with older releases. Close any running Core Launcher before playing.
 
-The bundled host downloads the required components from Core and Node.js on first use. Keep the internet connection active and watch the footer for progress. New profiles start with one local Battle Royale server, a generated player name and a random password stored in Core’s local settings. You can change these in **Player profile**. KTB keeps existing Core accounts, connections and server settings.
+The bundled host downloads the required components from Core and Node.js on first use. Keep the internet connection active and watch the footer for progress. New profiles start with one local Battle Royale server, a generated player name and a random password stored in Core’s local settings. You can change these in **Player profile**. KTB keeps existing Core accounts and connections.
 
-To join a friend, choose **Servers → Play on → Join a friend**, enter the host address and save the connection before pressing **Play**. For optional custom bots, the host can use the [patched DLLs](#build-the-host-patch).
+On the default Windows host, Play selects KTB’s advanced bots. The default bot limit is **100** with opponents forced on, **0 seconds** gathering parties and **10 seconds** of island warmup. A standard Solo match has room for 99 bots plus you. The local backend grants every player the cosmetics available for their build. See [Windows defaults and upgrades](desktop/README.md#windows-local-matches) for overrides.
 
-Only the optional patch and graphics tools require the KTB checkout on Windows. The Linux launch scripts, manager and voice service use Linux-specific dependencies.
+To join a friend, choose **Servers → Play on → Join a friend**, enter the host address and save the connection before pressing **Play**.
+
+Only rebuilding the patch and using the optional graphics tools require the KTB checkout on Windows. The Linux launch scripts, manager and voice service use Linux-specific dependencies.
 
 ## Linux
 

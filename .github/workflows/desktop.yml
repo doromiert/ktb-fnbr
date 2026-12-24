@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
+      - 'patches/corev2.patch'
+      - 'prepare-bots.py'
       - '.github/workflows/desktop.yml'
       - 'flake.nix'
       - 'catalog.json'
@@ -47,7 +49,7 @@ jobs:
           - os: ubuntu-latest
             target: linux
             pattern: '*.AppImage'
-          - os: windows-latest
+          - os: windows-2022
             target: windows
             pattern: '*.exe'
           - os: macos-latest
@@ -71,9 +73,17 @@ jobs:
         with:
           name: ktb-host
           path: desktop/local/host
+      - uses: microsoft/setup-msbuild@v2
+        if: matrix.target == 'windows'
+      - if: matrix.target == 'windows'
+        run: ./desktop/build-bots.ps1
       - run: npm ci --prefix desktop/packaging --ignore-scripts --no-audit --no-fund
       - run: npm --prefix desktop run test:package
-      - run: npm --prefix desktop run package:${{ matrix.target }}
+      - env:
+          KTB_REQUIRE_BOTS: '1'
+        run: npm --prefix desktop run package:${{ matrix.target }}
+      - if: matrix.target == 'windows'
+        run: node desktop/tests/windows-smoke.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: ktb-${{ matrix.target }}

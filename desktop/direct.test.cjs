@@ -94,7 +94,7 @@ test('New managed backends skip gathering on Windows and Linux and keep later ad
   await fs.writeFile(file,JSON.stringify(config))
   const settings=p.join(root,'Backend','data','settings.json')
   await direct(args)
-  assert.deepEqual(JSON.parse(await fs.readFile(settings)),{matchmakingGatherSeconds:0})
+  assert.equal(JSON.parse(await fs.readFile(settings)).matchmakingGatherSeconds,0)
   const custom='{"matchmakingGatherSeconds":10,"warmupSeconds":35}\n'
   await fs.writeFile(settings,custom)
   await direct(args)

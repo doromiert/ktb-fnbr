@@ -73,3 +73,18 @@ test('KTB keeps the same transparent dock margins at small and large sizes',()=>
   }
   assert.match(icon.svg(),/translate\(12 12\)/)
 })
+
+test('Only Windows includes the patched server and licenses from the dedicated bots directory',t=>{
+ const {root,host,temp}=fixture(t)
+ const bots=path.join(host,'bots')
+ fs.mkdirSync(bots)
+ const files=['Core.dll','LICENSE','Memcury.txt','MinHook.txt']
+ for(const name of [...files,'private.log'])fs.writeFileSync(path.join(bots,name),'fixture')
+ for(const platform of ['linux','win32']){
+  const dest=path.join(temp,platform)
+  stage(root,dest,platform)
+  const dir=path.join(dest,'app/desktop/local/host/bots')
+  if(platform==='win32')assert.deepEqual(fs.readdirSync(dir).sort(),files)
+  else assert(!fs.existsSync(dir))
+ }
+})

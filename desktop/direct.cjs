@@ -84,7 +84,9 @@ async function direct({root,file,id,opts,protonPaths,host=hostFile,platform=proc
   if(backend.DataFolder)data=nativeFolder(root,backend.DataFolder)
   else if(backend.Source==='Folder')data=p.join(nativeFolder(root,backend.Folder||''),'data')
   // Leave relative paths to the host, whose working directory can differ.
-  if(p.isAbsolute(data))await seedBackend(data)
+  const managed=platform==='win32'&&backend.Source!=='Folder'&&!backend.DataFolder&&
+   (!backend.Repository||backend.Repository.toLowerCase()==='pongoodev/core-backend')
+  if(p.isAbsolute(data))await seedBackend(data,managed)
  }
  if(platform==='linux')await exec('systemd-run',args)
  else await run(host,id)
