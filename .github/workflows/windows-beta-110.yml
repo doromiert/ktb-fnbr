@@ -1,0 +1,98 @@
+name: Package Windows beta 1.10
+on:
+  push:
+    branches: [release/windows-beta-1.10]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      KTB_REQUIRE_HOST: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ELECTRON_BUILDER_COMPRESSION_LEVEL: '3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c0bf5838990264108f27d3bee23c6b1e4019bef
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51658813021
+          name: windows-components
+          path: components
+      - name: Stage KTB components and corresponding sources
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p desktop/local dist
+          cp -r components/desktop/local/host desktop/local/
+          h=KTB-0.1.0-beta.1.10-host-source
+          b=KTB-0.1.0-beta.1.10-bots-source
+          mkdir "$h" "$b"
+          tar xzf components/host-source.tar.gz -C "$h"
+          tar xzf components/bots-source.tar.gz -C "$b"
+          cmp desktop/host/Program.cs "$h/host/Program.cs"
+          cmp desktop/host/priority.patch "$h/host/priority.patch"
+          test -s "$b/ThirdParty/MinHook/src/hook.c"
+          test -s "$b/FortniteGame/Source/FortniteGame/Private/Athena/AI/BotRoaming.h"
+          gh release download beta-1.6 -p '*-host-source.tar.gz'
+          echo 'bd91b19d444e8508969abc2f893e1bd6882c56ecdf7753a7a50376d1a3da61a3  KTB-0.1.0-beta.1.6-host-source.tar.gz' | sha256sum -c
+          tar xzf KTB-0.1.0-beta.1.6-host-source.tar.gz -C "$h" --strip-components=1 KTB-0.1.0-beta.1.6-host-source/dotnet-notices
+          echo 'KTB 1.10 includes the applied hosting patch. From this folder with the .NET 10 SDK run dotnet publish host/KtbHost.csproj -c Release -r win-x64 -p:Version=1.8.9 -p:EnableWindowsTargeting=true -o out' > "$h/README.md"
+          cp patches/corev2.patch patches/README.md "$b/"
+          echo 'KTB beta 1.10 includes the applied CoreV2 patch. From this folder with VS 2022 and the Windows SDK run msbuild Core.sln /t:Server /m /p:Configuration=Release /p:Platform=x64' > "$b/BUILD.txt"
+          tar czf "dist/$h.tar.gz" "$h"
+          tar czf "dist/$b.tar.gz" "$b"
+      - run: npm ci --prefix desktop/packaging --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix desktop run test:package
+      - run: npm --prefix desktop run package:windows
+        env:
+          KTB_REQUIRE_BOTS: '1'
+      - name: Check packaged files and test the native downloader
+        shell: bash
+        run: |
+          set -eu
+          dir=desktop/dist/release/win-unpacked/resources
+          for file in backend-defaults.cjs client-exit.cjs registration.cjs panels.js direct.cjs core.cjs main.cjs preload.cjs ui.js transfers.js transfers.cjs native-install.cjs style.css index.html; do
+            cmp "desktop/$file" "$dir/app/desktop/$file"
+          done
+          KTB_TEST_7ZIP="$(cygpath -aw "$dir/ktb-tools/7za.exe")" node --test desktop/native-install.test.cjs
+          cmp desktop/local/host/bots/Core.dll "$dir/app/desktop/local/host/bots/Core.dll"
+          cmp desktop/local/host/KtbHost.exe "$dir/app/desktop/local/host/KtbHost.exe"
+          node --test desktop/windows-play.test.cjs desktop/core.test.cjs
+          cp desktop/dist/release/KTB-0.1.0-beta.1.10-win-x64.exe dist/
+          cd dist
+          sha256sum KTB-* > SHA256SUMS
+      - run: node desktop/tests/windows-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: dist/
+          retention-days: 2
+  upload:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+      - name: Upload to the existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: doromiert/ktb-fnbr
+        run: |
+          set -eu
+          sha256sum -c SHA256SUMS
+          gh api repos/doromiert/ktb-fnbr/releases/496564926 | jq -e '.draft and .tag_name=="beta-1.10" and .target_commitish=="0c0bf5838990264108f27d3bee23c6b1e4019bef"'
+          gh release upload beta-1.10 KTB-0.1.0-beta.1.10-win-x64.exe KTB-0.1.0-beta.1.10-host-source.tar.gz KTB-0.1.0-beta.1.10-bots-source.tar.gz SHA256SUMS
