@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Compile the production selector against small playlist and spawning-policy doubles.
+set -euo pipefail
+cd "$(dirname "$0")"
+base=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame
+dir="$base/Private/Athena/AI"
+cmp policy/KtbBotPolicy.h "$dir/KtbBotPolicy.h"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+{
+cat <<'CPP'
+#include "policy/KtbBotPolicy.h"
+#include <cassert>
+#include <cmath>
+#include <cwchar>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <cstdlib>
+#define WITH_SERVER_CODE 1
+#define UE_LOG(...)
+using DWORD=unsigned;
+namespace Packed { unsigned cl; unsigned Changelist(){return cl;} }
+std::wstring selected;
+DWORD GetEnvironmentVariableW(const wchar_t* name,wchar_t* out,DWORD n) {
+    assert(std::wstring(name)==L"KTB_ADVANCED_BOTS_CL");
+    if(selected.size()<n) std::wcscpy(out,selected.c_str());
+    return static_cast<DWORD>(selected.size());
+}
+struct FString : std::wstring {
+    using std::wstring::wstring;
+    static FString Printf(const wchar_t*,unsigned id){return FString(std::to_wstring(id).c_str());}
+};
+struct UFortPlaylistAthena { FString name; FString GetName()const{return name;} };
+struct EAthenaGamePhase { static int GetWarmup(){return 1;} };
+struct AFortGameStateAthena {
+   UFortPlaylistAthena* playlist=nullptr;
+   int GamePhase=0;
+   bool static HasCurrentPlaylist(){return true;}
+   UFortPlaylistAthena* GetCurrentPlaylist(){return playlist;}
+};
+bool available=true,canJump=true,native=true;
+struct AAIController { static bool StaticClass(){return available;} };
+struct AFortPlayerPawnAthena {
+   static bool HasIsSkydiving(){return true;}
+   static int IsSkydivingOffset(){return 12;}
+};
+namespace Finder { bool ResolveBotSkydiveLive(int){return canJump;} }
+struct Policy { int type; bool IsA(int c){return c==type;} };
+struct List : std::vector<Policy*> {
+   int Num(){return int(size());}
+   void RemoveAt(int n){erase(begin()+n);}
+};
+struct AFortAthenaMutator_Bots {
+  static int StaticClass(){return 1;}
+  static bool IsAvailable(){return available;}
+};
+struct AFortAthenaSpawningPolicyManager {
+  List SpawningPolicyMutatorList;
+  static bool IsAvailable(){return available;}
+};
+struct AFortGameModeAthena {
+   AFortAthenaSpawningPolicyManager* policies;
+   auto GetSpawningPolicyManager(){return policies;}
+};
+struct FCoreAthenaBotManager {
+   AFortGameModeAthena* mode;
+   bool bKtbChapterBots=false,bNativeBotsSettled=false,bHasSettings=true;
+   bool HasNativePlayerBots(){return native;}
+   auto GetGameMode(){return mode;}
+   void SelectChapterBots(AFortGameModeAthena*, AFortGameStateAthena*);
+};
+CPP
+sed -n '/^static bool KtbChapterBotsRequested()/,/^}/p; /^void FCoreAthenaBotManager::SelectChapterBots(/,/^}/p' "$dir/CoreAthenaBotManager.cpp"
+cat <<'CPP'
+int main(int argc,char** argv){
+    assert(argc==4);
+    Packed::cl=std::stoul(argv[1]);
+    std::string arg=argv[2]; selected.assign(arg.begin(),arg.end());
+    bool allowed=argv[3][0]=='1';
+    assert(KtbChapterBotsRequested()==allowed);
+    for(const wchar_t* name:{L"Playlist_DefaultSolo", L"Playlist_DefaultDuo", L"Playlist_DefaultSquad", L"Playlist_Playground", L"Playlist_Creative", L"Playlist_DefaultSolo_Test"}){
+        AFortAthenaSpawningPolicyManager policies;
+        Policy player{1},henchman{2},boss{3},marauder{4};
+        auto& list=policies.SpawningPolicyMutatorList;
+        for(auto* p:{&player,&henchman,&boss,&player,&marauder})list.push_back(p);
+        AFortGameModeAthena match{&policies},other{&policies};
+        FCoreAthenaBotManager manager{&match};
+        AFortGameStateAthena state;
+        auto select=[&](){manager.SelectChapterBots(&match,&state);};
+        select(); // playlist still loading
+        UFortPlaylistAthena playlist{name};state.playlist=&playlist;
+        manager.SelectChapterBots(&other,&state);
+        state.GamePhase=2; select(); state.GamePhase=1;
+        canJump=false; select(); canJump=true;
+        available=false; select(); available=true;
+        native=false; select(); native=true;
+        match.policies=nullptr; select(); match.policies=&policies;
+        assert(list.Num()==5 && !manager.bKtbChapterBots && manager.bHasSettings);
+        select();
+        const bool regular=playlist.name==L"Playlist_DefaultSolo"||playlist.name==L"Playlist_DefaultDuo"||playlist.name==L"Playlist_DefaultSquad";
+        if(!allowed||!regular){assert(list.Num()==5 && !manager.bKtbChapterBots);continue;}
+        assert(manager.bKtbChapterBots&&manager.bNativeBotsSettled&&!manager.bHasSettings);
+        assert(list.Num()==3&&list[0]==&henchman&&list[1]==&boss&&list[2]==&marauder);
+        manager.bHasSettings=true;
+        list.push_back(&player); // policy registered after initial playlist load
+        select();select();
+        assert(manager.bHasSettings&&list.Num()==3);
+    }
+}
+CPP
+} | "${CXX:-c++}" -std=c++17 -x c++ - -o "$tmp/selector"
+"$tmp/selector" 9562734 9562734 1
+"$tmp/selector" 14113327 14113327 1
+"$tmp/selector" 14113327 9562734 0
+"$tmp/selector" 14113327 014113327 0
+"$tmp/selector" 14113327 "" 0
+"$tmp/selector" 14113327 141133270000000000 0
+"$tmp/selector" 4019403 4019403 0
+"$tmp/selector" 14211474 14211474 1
+"$tmp/selector" 14312695 14312695 0

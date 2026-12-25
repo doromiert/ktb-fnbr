@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")"
-f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
 {
-sed -n '/^static constexpr float RoomSweep(/,/^struct FBotExchange/p' "$f" | sed '$d'
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
 cat <<'CPP'
 // A route-favored chest outside the scan must never mask one the bot can reach now.
 static_assert(ContainerCost(2090,500,true,true,2100,.34f)<ContainerCost(2600,0,true,true,2100,2.95f));

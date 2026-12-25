@@ -67,8 +67,14 @@ def transfer(root, key, action, output, job, proc=Path('/proc')):
         while thread.is_alive():
             phase = job.get('phase')
             if phase:
-                done = job['done'] if phase == 'Verifying' else manager.saved(archive)
-                output({'phase': phase, 'bytes': done, 'connections': job.get('connections',0)})
+                if phase == 'Verifying':
+                    done = job['done']
+                elif phase == 'Downloading':
+                    done = manager.saved(archive)
+                else:
+                    done = manager.size(archive)
+                output({'phase': phase, 'bytes': done, 'connections': job.get('connections',0),
+                        'percent': job.get('percent') if phase == 'Extracting' else None})
             thread.join(0.35)
         if job.get('error'):
             raise RuntimeError(job['error'])

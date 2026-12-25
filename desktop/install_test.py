@@ -105,14 +105,19 @@ class Installer(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('7zz') and shutil.which('bwrap'),'Linux installer tools required')
     def test_extract_verify_remove(self):
-        fixture = self.root/'data'
+        for fmt in ('7z', 'zip'):
+            with self.subTest(format=fmt):
+                self.extract_and_remove(fmt)
+
+    def extract_and_remove(self, fmt):
+        fixture = self.root/f'data-{fmt}'
         (fixture/'Engine').mkdir(parents=True)
         exe = fixture/'FortniteGame/Binaries/Win64/FortniteClient-Win64-Shipping.exe'
         exe.parent.mkdir(parents=True)
         exe.write_bytes(b'fixture')
-        subprocess.run([shutil.which('7zz'),'a',str(self.archive),'Engine','FortniteGame'],cwd=fixture,check=True,stdout=subprocess.DEVNULL)
+        subprocess.run([shutil.which('7zz'),'a','-t'+fmt,str(self.archive),'Engine','FortniteGame'],cwd=fixture,check=True,stdout=subprocess.DEVNULL)
         data = self.archive.read_bytes()
-        with patch.object(install.manager,'download',side_effect=AssertionError('unexpected network request')), patch.dict(install.manager.items[self.key],dict(size=len(data),sha1=hashlib.sha1(data).hexdigest())):
+        with patch.object(install.manager,'download',side_effect=AssertionError('unexpected network request')), patch.dict(install.manager.items[self.key],dict(size=len(data),sha1=hashlib.sha1(data).hexdigest(),url='https://example.invalid/build.'+fmt,expanded=7)):
             self.transfer('download')
             self.assertTrue(install.manager.valid(self.target))
             self.assertEqual((self.target/'.chapter1-managed').read_text(),self.key)

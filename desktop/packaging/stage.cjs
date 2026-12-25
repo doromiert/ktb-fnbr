@@ -32,7 +32,9 @@ function stage(root, destination, platform, hostDir) {
   if (platform !== 'darwin') {
     const base=hostDir || path.join(ui,'local/host')
     if (hostDir || fs.existsSync(path.join(base,'KtbHost.exe'))) {
-      for (const file of ['KtbHost.exe','LICENSE']) copy(file,'desktop/local/host/'+file,base)
+      const files=['KtbHost.exe','LICENSE']
+      if (fs.existsSync(path.join(base,'KtbRemix.dll'))) files.push('KtbRemix.dll','KtbRemix.NOTICES.txt')
+      for (const file of files) copy(file,'desktop/local/host/'+file,base)
       if (platform==='win32' && fs.existsSync(path.join(base,'bots'))) {
         for (const file of ['Core.dll','LICENSE','MinHook.txt','Memcury.txt'])
           copy('bots/'+file,'desktop/local/host/bots/'+file,base)

@@ -46,6 +46,29 @@ test('Package ships a real launcher directory without saved data or game assets'
   }
 })
 
+test('An optional Remix client travels with the Windows and Linux host only',t=>{
+  const {temp,root,host}=fixture(t)
+  const dll=path.join(host,'KtbRemix.dll')
+  fs.writeFileSync(dll,'bundled client')
+  assert.throws(()=>stage(root,path.join(temp,'missing-notices'),'linux'),/KtbRemix\.NOTICES\.txt/)
+  fs.writeFileSync(path.join(host,'KtbRemix.NOTICES.txt'),'upstream notices')
+  for(const platform of ['linux','win32','darwin']){
+    const dest=path.join(temp,platform)
+    stage(root,dest,platform,host)
+    const dir=path.join(dest,'app/desktop/local/host')
+    if(platform==='darwin')assert.equal(fs.existsSync(dir),false)
+    else {
+      assert.deepEqual(fs.readdirSync(dir).sort(),['KtbHost.exe','KtbRemix.NOTICES.txt','KtbRemix.dll','LICENSE'])
+      assert.equal(fs.readFileSync(path.join(dir,'KtbRemix.dll'),'utf8'),'bundled client')
+      assert.equal(fs.readFileSync(path.join(dir,'KtbRemix.NOTICES.txt'),'utf8'),'upstream notices')
+    }
+  }
+  if(process.platform==='win32')return
+  fs.unlinkSync(dll)
+  fs.symlinkSync(path.join(root,'settings.json'),dll)
+  assert.throws(()=>stage(root,path.join(temp,'private'),'linux'),/regular file/)
+})
+
 test('Refuse an incomplete host or a symlink to a private file',t=>{
   const {temp,root,host}=fixture(t)
   fs.unlinkSync(path.join(host,'LICENSE'))

@@ -5,13 +5,20 @@ using Core.Launcher.Hosting.Dlls;
 using Core.Launcher.Hosting.Settings;
 using Core.Launcher.Hosting.Servers;
 
-if (args is not [var id] || !int.TryParse(id, out var changelist) || changelist <= 0)
+var remix = args is [_, "--remix"];
+if ((!remix && args.Length != 1) || !int.TryParse(args[0], out var changelist) || changelist <= 0)
     return 2;
+var id = args[0];
+if (remix && id != "4019403") return 2;
+var chapter = changelist >= 9562734;
+if (chapter && !ChapterRuntime.Supports(changelist)) return 2;
+var externalChapterBackend = chapter && Environment.GetEnvironmentVariable("KTB_CHAPTER_BACKEND") == "1";
 using var single = new Mutex(false, @"Local\Core-Launcher", out var first);
 if (!first) return 3;
 var paths = LauncherPaths.Default;
 if (!File.Exists(paths.Settings)) return 4;
 await using var host = new LauncherHost(paths);
+var chapterBackend = chapter && !host.Settings.Backend.UseRemote;
 var status = Path.Combine(paths.Root, "ktb-session.json");
 var token = Guid.NewGuid().ToString("N");
 var stop = Path.Combine(paths.Root, $"ktb-stop-{token}");
@@ -21,10 +28,13 @@ var stop = Path.Combine(paths.Root, $"ktb-stop-{token}");
 var missedHeartbeat = false;
 bool Publish(string phase)
 {
-    if (File.Exists(stop)) return false;
+    // Stop only ends the local client. Keep reporting while the server
+    // finishes a match, even though the stop request is still on disk.
+    bool stopping = File.Exists(stop);
+    if (stopping && phase != "guests") phase = "closing";
     try
     {
-        File.WriteAllText(status + ".tmp", System.Text.Json.JsonSerializer.Serialize(new { id, token, phase }));
+        File.WriteAllText(status + ".tmp", System.Text.Json.JsonSerializer.Serialize(new { id, token, phase, remix, chapterBackend }));
         File.Move(status + ".tmp", status, true);
         missedHeartbeat = false;
     }
@@ -36,12 +46,26 @@ bool Publish(string phase)
             host.Log.Write($"KTB: session status write delayed ({error.GetType().Name}), retrying.");
         missedHeartbeat = true;
     }
-    return true;
+    return !stopping;
 }
 
 try
 {
     var settings = host.Settings;
+    var botBuild = chapter
+        ? ChapterRuntime.Select(settings, changelist, AppContext.BaseDirectory, externalChapterBackend, host.Node.Executable)
+        : null;
+    Environment.SetEnvironmentVariable("KTB_ADVANCED_BOTS_CL", botBuild);
+    if (chapter)
+    {
+        host.Dlls.Configure(settings.Dlls);
+        foreach (var role in CoreDlls.All) host.Dlls.Resolve(role);
+        host.Log.Write($"KTB: chapter runtime for CL-{changelist}, advanced local player bots: {botBuild != null}");
+    }
+    // Remix is an alternate session of the registered Season 3 build. Leave
+    // the user's usual selection and the configured Core providers on disk.
+    if (remix && settings.Builds.FirstOrDefault(b => b.Changelist == changelist) is { } season3)
+        settings.SelectedBuild = season3.Name;
     if (!settings.SetupComplete || settings.FindSelectedBuild()?.Changelist != changelist)
     {
         host.Log.Write("KTB: finish setup and select a matching build before launching.");
@@ -59,9 +83,19 @@ try
         host.Dlls.KtbServer = server;
         host.Log.Write($"KTB: advanced bots and fast fill selected ({host.Dlls.Resolve(DllRole.Server)})");
     }
-    var config = Path.Combine(paths.BackendData, "ktb-config.json");
-    if (LauncherHost.ManagesBackend(settings.Backend) && settings.Backend.DataFolder.Length == 0 && File.Exists(config))
+    var config = Path.Combine(chapter ? settings.Backend.DataFolder : paths.BackendData, "ktb-config.json");
+    if (LauncherHost.ManagesBackend(settings.Backend) && (chapter || settings.Backend.DataFolder.Length == 0) && File.Exists(config))
         host.Backend.KtbConfig = config;
+    if (remix)
+    {
+        host.Dlls.UseRemixClient = true;
+        host.Dlls.Resolve(DllRole.Client); // Validate the bundled x64 client before starting servers.
+        var preload = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "backend-requeue.cjs"));
+        if (File.Exists(preload)) host.Backend.MatchmakingPreload = preload;
+        var roles = settings.FindSelectedBuild()!.ClientDlls;
+        if (!roles.Contains(DllRole.Client)) roles.Add(DllRole.Client);
+        host.Log.Write("KTB: selected Season 3 Remix");
+    }
     host.Start();
     if (!settings.Backend.UseRemote && settings.Servers.Enabled &&
         settings.Servers.BattleRoyaleInstances > 0 && KnownBuilds.HasBattleRoyale(changelist))
@@ -110,7 +144,19 @@ try
     {
         if (!Publish("playing"))
         {
-            host.StopClient(login);
+            // Give the client a chance to unregister from the match. Killing
+            // it immediately leaves the local player listed until timeout.
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(client.Game.Id);
+                if (process.CloseMainWindow())
+                    await Task.WhenAny(client.Game.Finished, Task.Delay(3000));
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // The client may have exited or have no accessible window.
+            }
+            if (!client.Game.Finished.IsCompleted) host.StopClient(login);
             break;
         }
         await Task.WhenAny(client.Game.Finished, Task.Delay(1000));

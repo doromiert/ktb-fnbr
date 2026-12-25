@@ -1,10 +1,34 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")"
-f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
 {
-sed -n '/^static constexpr bool ThroughPanel(/,/^}/p; /^static constexpr bool ExitNeeded(/,/^}/p; /^static constexpr bool AlignForArch(/,/^}/p' "$f"
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
 cat <<'CPP'
+static_assert(PreferredCut(0,false,false) == EWallCut::Wide);
+static_assert(PreferredCut(150,false,false) == EWallCut::Triangle);
+static_assert(PreferredCut(-150,false,false) == EWallCut::Triangle);
+static_assert(PreferredCut(10,true,false) == EWallCut::Triangle);
+static_assert(PreferredCut(150,true,true) == EWallCut::Wide);
+static_assert(CutLane(EWallCut::Triangle,1) > CutLane(EWallCut::Wide,1));
+static_assert(CutLane(EWallCut::Wide,-1) == -CutLane(EWallCut::Wide,1));
+static_assert(CutLane(EWallCut::Center,-1) == 0);
+constexpr bool LaneChecks()
+{
+    float lane = CutLane(EWallCut::Triangle,1);
+    if (!FindExitLane(lane, [](float shift, bool open){ return open && shift < 0; }) || lane != -154) return false;
+    if (FindExitLane(lane, [](float, bool){ return false; }) || lane != -154) return false;
+    if (!FindExitLane(lane, [](float shift, bool open){ return open && shift == 0; }) || lane != 0) return false;
+    return !FindExitLane(lane, [](float, bool){ return false; });
+}
+static_assert(LaneChecks());
+static_assert(BoxExitReady(false,false,false,false,200,10));
+static_assert(!BoxExitReady(true,false,false,false,200,10));
+static_assert(!BoxExitReady(false,true,false,false,200,10));
+static_assert(!BoxExitReady(false,false,true,false,200,10));
+static_assert(!BoxExitReady(false,false,false,true,200,10));
+static_assert(!BoxExitReady(false,false,false,false,25,10));
+static_assert(!BoxExitReady(false,false,false,false,200,1));
 static_assert(ThroughPanel(170,170,-200,-100,245));
 static_assert(ThroughPanel(-250,0,100,0,245));
 static_assert(!ThroughPanel(-250,0,-100,0,245));

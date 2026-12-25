@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")"
-{ sed -n '/^static constexpr float BotFear(/,/^struct FBotExchange/p' src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp | sed '$d'
+{ echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
 cat <<'EOF'
 static_assert(BotFear(.1f,100,0,20,1)<BotFear(.9f,100,0,20,1));
 static_assert(BotFear(.3f,50,0,20,1)>BotFear(.3f,100,0,20,1));
@@ -68,17 +69,48 @@ static_assert(encounters());
 static_assert(WantsWithdrawal(.7f,.55f,0,false,10));
 static_assert(!WantsWithdrawal(.7f,.55f,0,false,80));
 static_assert(WantsWithdrawal(.6f,.55f,0,false,0));
-static_assert(RemoteTempo(0,99)==RemoteTempo(1,99));
-static_assert(RemoteTempo(1,50)>RemoteTempo(1,80));
-static_assert(RemoteTempo(1,80)>RemoteTempo(2,80));
-static_assert(RemoteTempo(4,40)>RemoteTempo(5,40));
-static_assert(RemoteTempo(5,50)==1 && RemoteTempo(1,10)==1);
+static_assert(InObserverCone(4000,.6f) && !InObserverCone(4000,-.8f));
+static_assert(!InObserverCone(9100,1.f));
+static_assert(ExchangeDistance(6500,true,false,2)==0);
+static_assert(ExchangeDistance(6500,false,false,2)>.8f);
+static_assert(ExchangeDistance(6500,false,false,5)==0);
+static_assert(ExchangeDistance(24000,false,true,2)==0);
+static_assert(ExchangeDistance(-1,false,false,2)==0);
+static_assert(FieldTarget(2,1)>.709f && FieldTarget(2,1)<.711f);
+static_assert(FieldTarget(3,0)*99>70 && FieldTarget(3,0)*99<71);
+constexpr bool fieldPace() {
+ FFieldPace a;
+ a.Update(1,99,0,380);
+ a.Update(2,87,380,620);
+ a.Update(2,79,500,620);
+ const float onTrack = a.Initiation(1);
+ const float base = a.Tempo();
+ a.Update(2,67,530,620); // observed count when circle two started shrinking
+ if(a.Initiation(1)>=onTrack || a.Tempo()<=base || a.Initiation(0)!=1) return false;
+ if(a.Initiation(1)>=.25f || a.Initiation(1)<=0) return false;
+ a.Update(3,43,620,830);
+ if(a.Pressure!=1 || a.Peak!=99) return false;
+ a.Update(5,32,980,1100);
+ if(a.Tempo()!=1 || a.Initiation(1)!=1) return false;
+ FFieldPace small,expanded;
+ small.Update(1,40,0,380);
+ small.Update(2,36,380,620);
+ expanded.Update(1,299,0,380);
+ expanded.Update(2,270,380,620);
+ if(small.Pressure!=0 || expanded.Pressure!=0) return false;
+ expanded.Update(2,175,620,620);
+ return expanded.Pressure==1 && expanded.Initiation(1)<small.Initiation(1);
+}
+static_assert(fieldPace());
 constexpr bool distantOpening(){
+ FFieldPace a;
  FExchangePace p;
- p.Fired(0,1,.5f,false,RemoteTempo(1,99));
- if(!p.Waiting(6,1)||p.Waiting(7,1)||p.Waiting(.01f,0)) return false;
- p.Fired(10,1,.5f,false,RemoteTempo(1,50));
- return p.Waiting(23,1) && !p.Waiting(25,1);
+ a.Update(1,99,0,380);
+ p.Fired(0,1,.5f,false,a.Tempo());
+ if(!p.Waiting(7,1)||p.Waiting(8,1)||p.Waiting(.01f,0)) return false;
+ a.Update(1,50,10,380);
+ p.Fired(10,1,.5f,false,a.Tempo());
+ return p.Waiting(25,1) && !p.Waiting(27,1);
 }
 static_assert(distantOpening());
 constexpr int rounds(float Remote) {

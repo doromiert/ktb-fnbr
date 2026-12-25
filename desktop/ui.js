@@ -26,6 +26,8 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const act=(action,label,cls='',buildId='')=>'<button '+(buildId?'data-build="'+buildId+'" ':'')+'class="'+cls+'" data-act="'+action+'">'+label+'</button>'
 let seasonArt=[],graphicsAvailable=false,graphicsDirty=false
 const art=n=>seasonArt[n-1]||'local/'+n+'.jpg'
+const chapterGroups=typeof ktbChapters==='undefined'?[{number:1,seasons:Array.from({length:10},(_,i)=>({s:i+1,label:'Season '+(i===9?'X':i+1),art:''}))}]:ktbChapters
+const seasonDetails=new Map(chapterGroups.flatMap(chapter=>chapter.seasons.map(item=>[item.s,item])))
 function graphicsPanel(){
  if(!graphicsAvailable)return ''
  const native=prefs.upscale==='Native'
@@ -43,7 +45,7 @@ async function loadExtras(){
  core('art').then(urls=>{
   if(!Array.isArray(urls))return
   seasonArt=urls
-  document.querySelectorAll('.tile img').forEach((img,i)=>{if(urls[i]){img.hidden=false;img.src=urls[i]}})
+  document.querySelectorAll('.tile[data-season] img,.tile img[data-art-season]').forEach(img=>{const n=Number(img.dataset.artSeason||img.closest('.tile').dataset.season);if(n<=10&&urls[n-1]){img.hidden=false;img.src=urls[n-1]}})
  }).catch(()=>{})
  try{
   const profile=await core('graphics')
@@ -52,13 +54,14 @@ async function loadExtras(){
 }
 document.addEventListener('error',e=>{if(e.target.matches?.('.tile img'))e.target.hidden=true},true)
 
-const title=n=>'Season '+(n===10?'X':n)
+const title=n=>seasonDetails.get(n)?.label||'Season '+(n===10?'X':n)
 const cap=s=>'<div class="cap">'+s+'</div>'
 const ready='<span class="installed">Installed</span>'
 const heading=(name,aside='')=>'<div class="row"><h1>'+name+'</h1>'+aside+'</div>'
-function field(name,key,options){
+function field(name,key,options,button){
  const val=prefs[key], id='field-'+key
  let input=options?'<select id="'+id+'">'+options.map(x=>'<option '+(x==='DLSS'?'disabled':x===val?'selected':'')+'>'+esc(x)+(x==='DLSS'?' (unavailable)':'')+'</option>').join('')+'</select>':typeof val==='boolean'?'<input id="'+id+'" type="checkbox" '+(val?'checked':'')+'>':'<input id="'+id+'" maxlength="512" value="'+esc(val)+'">'
+ if(button)input='<div class="browse">'+input+button+'</div>'
  return '<div class="setting"><label for="'+id+'">'+name+'</label>'+input+'</div>'
 }
 function notify(text){clearTimeout(timer);(dialog.open?dialog:document.body).append($('#toast'));$('#toast').textContent=text;timer=setTimeout(()=>$('#toast').textContent='',2900)}
@@ -106,38 +109,149 @@ dialog.addEventListener('close',()=>offerUpdate())
 const managementOnly=window.ktb?.platform==='darwin'
 const choices=new Map()
 let liveGame=null,checkingGame=false
+const stopLabel='<span>STOP</span>'
+function pendingExit(){
+ if(liveGame?.phase==='closing')return ['CLOSING','Fortnite is closing. Play will return when the session ends.']
+ if(liveGame?.phase==='guests')return ['HOSTING','The server is waiting for players to leave. Play will return when the session ends.']
+ return null
+}
+const providerOf=b=>b.s<=10?'classic':b.runtime||'archive'
+const coreBuild=b=>['classic','core'].includes(providerOf(b))
+function runtimeLabel(b){
+ if(managementOnly)return 'Windows build'
+ if(providerOf(b)==='core')return b.runtimeReady===false?'KTB runtime required':'Core · KTB bots'
+ if(providerOf(b)==='radarnite')return b.s>=16?'Radarnite · Experimental':'Radarnite'
+ return coreBuild(b)?'Core':'Install only'
+}
+function runtimeNote(b){
+ if(managementOnly||b.s<=10)return ''
+ if(providerOf(b)==='archive')return 'Install only. No compatible match runtime is available for this changelist.'
+ if(providerOf(b)==='radarnite')return 'Requires Radarnite with its own local server and bots. KTB bot settings do not apply.'+
+  (b.s>=16?' Match support is experimental.':'')+(b.v==='17.50'?' Keep Radarnite’s Bots AI off for 17.50 to avoid a known server crash.':'')
+ return 'KTB’s local chapter server uses advanced player bots in standard Solo, Duos and Squads. Other modes keep their native rules.'+
+  (b.runtimeReady===false?' Install the KTB chapter runtime before playing.':'')
+}
+let runtimeProgress=''
+window.ktb?.onRuntime?.(message=>{
+ runtimeProgress=message
+ const label=$('#runtime-progress')
+ if(label)label.textContent=message
+})
+function runtimeSetup(b){
+ const radar=providerOf(b)==='radarnite'
+ const detail=radar?'Install Radarnite in its default Windows location'+(window.ktb?.platform==='linux'?' in KTB’s Proton prefix':'')+'. Set its builds folder to the parent of CL-'+b.id+'.':
+  'Download the matching host, server and backend from the KTB release (148 MB). Allow 2 GB of free space.'
+ show('Set up '+(radar?'Radarnite':'KTB chapters'),'<p>'+esc(runtimeNote(b))+'</p><p>'+esc(detail)+'</p>'+
+  (!radar&&runtimeProgress?'<p role="status" id="runtime-progress">'+esc(runtimeProgress)+'</p>'+act('cancel-chapter','Cancel','blue'):
+   (radar?act('open-radarnite','Radarnite releases','blue'):act('install-chapter-'+b.id,'Install runtime','play'))+
+   act('rescan-'+b.id,'Check again','blue')))
+}
+async function setupChapter(b){
+ if(!b||providerOf(b)!=='core'||runtimeProgress)return
+ runtimeProgress='Preparing chapter runtime…'
+ runtimeSetup(b)
+ try{
+  const status=await core('install-chapter',b.id)
+  const library=await ktb.library()
+  const ready=new Map(library.filter(x=>x.runtime==='core').map(x=>[x.id,x.runtimeReady]))
+  for(const entry of builds)if(ready.has(entry.id))entry.runtimeReady=ready.get(entry.id)
+  if($('#runtime-progress'))dialog.close()
+  if(page===0)render()
+  notify(status)
+ }catch(e){
+  runtimeProgress=''
+  if($('#runtime-progress'))runtimeSetup(b)
+  notify(e.message)
+ }finally{runtimeProgress=''}
+}
+async function reloadBuild(b){
+ const fresh=(await ktb.library()).find(x=>x.id===b.id)
+ if(!fresh)throw Error('Build no longer listed.')
+ Object.assign(b,{imported:false,managed:false,partial:false,onDisk:fresh.installed},fresh)
+ if(b.installed)choices.set(b.s,b)
+ else if(choices.get(b.s)===b)choices.delete(b.s)
+ if(page===0)render()
+}
 function buttonState(build){
- if(managementOnly)return ['reveal-'+build.id,'FINDER']
- const active=builds.find(b=>b.id===liveGame?.id&&b.s===build.s)
- return active?['stop-'+active.id,'STOP']:['play-'+build.id,'PLAY']
+ if(managementOnly)return ['reveal-'+build.id,'FINDER','play']
+ const active=!liveGame?.remix&&builds.find(b=>b.id===liveGame?.id&&b.s===build.s)
+ const waiting=pendingExit()
+ if(waiting)return ['waiting-'+liveGame.phase,active?waiting[0]:'WAIT','unavailable']
+ if(!active&&providerOf(build)==='archive')return ['reveal-'+build.id,'FOLDER','blue']
+ if(!active&&(build.runtimeReady===false||build.aiWarning))return ['setup-'+build.id,'SET UP','blue']
+ return active?['stop-'+active.id,stopLabel,'play stop-game']:['play-'+build.id,'PLAY','play']
+}
+function showGame(next){
+ const changedBackend=!!liveGame?.chapterBackend!==!!next?.chapterBackend
+ liveGame=next?.id?next:null
+ // The launcher log can lag or be inaccessible while a Windows game is running.
+ if(liveGame&&startingBuild?.id===liveGame.id&&startingBuild.remix===!!liveGame.remix&&
+    ['playing','closing','guests'].includes(liveGame.phase))startingBuild.finish()
+ if(changedBackend&&[1,2,4].includes(page))render()
+ // Update in place to preserve keyboard focus and the scroll position.
+ for(const button of document.querySelectorAll('.tile [data-build]')){
+  const build=builds.find(b=>b.id===button.dataset.build)
+  if(!build)continue
+  const [action,label,cls]=buttonState(build)
+  if(button.dataset.act!==action){button.dataset.act=action;button.className=cls;button.innerHTML=label}
+ }
+ if(typeof syncRemixButton==='function')syncRemixButton()
 }
 async function checkGame(){
  if(checkingGame||!window.ktb?.core)return
  checkingGame=true
  try{
   const next=await core('session')
-  liveGame=next?.id&&next.phase!=='guests'?next:null
-  // Update in place to preserve keyboard focus and the scroll position.
-  for(const button of document.querySelectorAll('.tile [data-build]')){
-   const build=builds.find(b=>b.id===button.dataset.build)
-   if(!build)continue
-   const [action,label]=buttonState(build)
-   if(button.dataset.act!==action){button.dataset.act=action;button.textContent=label}
-  }
+  showGame(next)
  }catch{}finally{checkingGame=false;offerUpdate()}
 }
 
-function library(){
- const tiles=Array.from({length:10},(_,i)=>i+1).map(n=>{
+function sectionClosed(id){
+ try{
+  const saved=JSON.parse(localStorage.getItem('ktb-collapsed-sections')||'null')
+  return Array.isArray(saved)?saved.includes(id):id.startsWith('chapter-')&&id!=='chapter-1'
+ }catch{return id.startsWith('chapter-')&&id!=='chapter-1'}
+}
+function toggleSection(id){
+ const section=$('[data-section="'+id+'"]')
+ if(!section)return
+ const button=section.querySelector('.section-toggle'),content=section.querySelector('.section-content')
+ const closed=button.getAttribute('aria-expanded')==='true'
+ button.setAttribute('aria-expanded',String(!closed))
+ content.hidden=closed
+ const collapsed=[...document.querySelectorAll('.season-section .section-toggle[aria-expanded="false"]')].map(el=>el.closest('.season-section').dataset.section)
+ try{localStorage.setItem('ktb-collapsed-sections',JSON.stringify(collapsed))}catch{}
+}
+function seasonTile(item){
+ const n=item.s
   const list=builds.filter(b=>b.s===n)
-  const b=choices.get(n)||list.filter(x=>x.installed).at(-1)
-  const range=list.length?'v'+list[0].v+'–v'+list.at(-1).v:''
-  const available='<div class="available">'+list.length+' build'+(list.length===1?'':'s')+(range?' · '+range:'')+'</div>'
-  const actions=b?act('manage-'+n,'Manage','blue')+act(...buttonState(b),'play',b.id):act('season-'+n,icon('download')+' DOWNLOAD','play')
-  return '<article class="tile" tabindex="0" style="--season-hue:'+(n*31+160)+'"><img alt="" referrerpolicy="no-referrer" src="'+art(n)+'"><div class="text"><h3>'+title(n)+'</h3>'+available+(b?'<div class="row"><span>v'+b.v+'</span>'+ready+'</div>':'')+'</div><div class="actions">'+actions+'</div></article>'
- }).join('')
+  const b=choices.get(n)||list.filter(x=>x.installed&&coreBuild(x)).at(-1)||list.filter(x=>x.installed).at(-1)
+  const downloads=list.filter(x=>!x.localOnly)
+  const range=downloads.length?'v'+downloads[0].v+(downloads.length>1?'–v'+downloads.at(-1).v:''):''
+  const info=downloads.length?downloads.length+' build'+(downloads.length===1?'':'s')+' · '+range:list.length?'Local builds only':'No builds available'
+  const available='<div class="available">'+(b&&n>10&&!managementOnly?runtimeLabel(b):info)+'</div>'
+  const pending=job?.op==='download'&&job.season===n
+  let actions=b?act('manage-'+n,'Manage','blue')+act(...buttonState(b),b.id):''
+  if(pending)actions+=act('pause-'+job.key,'<span></span><small></small>','play transfer-button')
+  else if(!b&&downloads.length)actions=act('season-'+n,icon('download')+' DOWNLOAD','play')
+  else if(!b&&list.length)actions=act('local-season-'+n,'+ ADD LOCAL BUILD','blue local-build')
+  else if(!b)actions='<button class="unavailable" disabled>UNAVAILABLE</button>'
+  const image=(item.art||n<=10)?'<img alt="" referrerpolicy="no-referrer" src="'+esc(item.art||art(n))+'">':''
+  const background=!image&&item.gradient?';background-image:'+item.gradient:''
+  const subtitle=item.title?'<p class="season-subtitle">'+esc(item.title)+'</p>':''
+  return '<article class="tile" data-season="'+n+'" tabindex="0" style="--season-hue:'+(n*31+160)+background+'">'+image+'<div class="text"><h3>'+esc(title(n))+'</h3>'+subtitle+available+(b?'<div class="row"><span>v'+esc(b.v)+'</span>'+ready+'</div>':'')+'</div><div class="actions">'+actions+'</div></article>'
+}
+function section(id,label,cards,aside=''){
+ const closed=sectionClosed(id),target='section-'+id
+ return '<section class="season-section" data-section="'+id+'"><div class="section-bar">'+
+  '<button class="section-toggle" data-act="toggle-section-'+id+'" aria-expanded="'+String(!closed)+'" aria-controls="'+target+'"><span>'+esc(label)+'</span><i aria-hidden="true">⌄</i></button>'+aside+'</div>'+
+  '<div class="section-content tiles" id="'+target+'" '+(closed?'hidden':'')+'>'+cards+'</div></section>'
+}
+function library(){
  const actions=act('open-installs','Open installs folder','add')+(managementOnly?'':act('add-build','+ Add local build','add'))
- return '<section class="page library">'+heading('Chapter 1','<div class="row library-actions">'+actions+'</div>')+'<div class="tiles">'+tiles+'</div></section>'
+ const remix=typeof remixCard==='function'?remixCard():'<article class="tile remix-card" tabindex="0"><div class="text"><span class="tag">KTB</span><h3>SEASON 3 REMIX</h3><div class="available">Preparing remix support</div></div><div class="actions"><button class="unavailable" disabled>COMING SOON</button></div></article>'
+ const categories=section('remix','KTB REMIX',remix,'<div class="row library-actions">'+actions+'</div>')+chapterGroups.map(chapter=>section('chapter-'+chapter.number,chapter.label||'Chapter '+chapter.number,chapter.seasons.map(seasonTile).join(''))).join('')
+ return '<section class="page library">'+categories+'</section>'
 }
 function formPage(name,content){return '<section class="page settings">'+heading(name)+'<div class="form">'+content+'</div></section>'}
 function render(){
@@ -154,27 +268,40 @@ function render(){
  ][page]()
  main.scrollTop=0
  if($('#bot-panel'))botPanel()
+ if(page===0)syncTransferButton()
  if($('#sessions'))refreshServers()
  if($('#lines'))refreshLog(true)
 }
 prefs.address=''
 let protons=[]
 const gb=bytes=>(bytes/1e9).toFixed(1)+' GB'
-function manage(n,install=false){
+function manage(n,install=false,remixBuild=null){
  if(managementOnly)install=true
  season=n
- const list=builds.filter(b=>b.s===n)
+ const list=remixBuild?[remixBuild]:builds.filter(b=>b.s===n)
  const installed=list.filter(b=>b.installed)
- const current=choices.get(n)||installed.at(-1)
- const tabs='<div class="tabs">'+(current&&!managementOnly?act('manage-'+n,'Launch settings',install?'':'on'):'')+act('season-'+n,'Install manager',install||!current?'on':'')+'</div>'
+ const current=remixBuild?installed[0]:choices.get(n)||installed.filter(coreBuild).at(-1)||installed.at(-1)
+ const manageAction=remixBuild?'remix-manage':'manage-'+n
+ const installsAction=remixBuild?'remix-installs':'season-'+n
+ const caption=remixBuild?'KTB Remix · '+title(n)+' v'+remixBuild.v:title(n)
+ const tabs='<div class="tabs">'+(current&&!managementOnly?act(manageAction,coreBuild(current)?'Launch settings':'Build details',install?'':'on'):'')+act(installsAction,'Install manager',install||!current?'on':'')+'</div>'
+ const note=remixBuild?'<p class="match-note">This install and its launch settings are shared with '+title(n)+' v'+esc(remixBuild.v)+'.</p>':''
  if(install||!current){
-  const rows=list.map(b=>installRow(b,current)).join('')
-  return show(title(n),tabs+'<div class="form installs">'+rows+'</div>')
+  const rows=list.filter(b=>!b.localOnly||b.installed).map(b=>installRow(b,current)).join('')
+  const local=!managementOnly&&n>10?act('local-season-'+n,'Add local build','blue'):''
+  return show(caption,tabs+note+'<div class="form installs">'+rows+'</div>'+local)
  }
- const picker='<div class="setting"><label for="build">Game version</label><select id="build">'+installed.map(b=>'<option value="'+b.id+'" '+(b===current?'selected':'')+'>v'+b.v+' · CL '+b.id+'</option>').join('')+'</select></div>'
- show(title(n),tabs+'<div class="form editor">'+picker+buildEditor(current)+'</div>')
+ const picker='<div class="setting"><label for="build">Game version</label><select id="build"'+(remixBuild?' disabled':'')+'>'+installed.map(b=>'<option value="'+b.id+'" '+(b===current?'selected':'')+'>v'+b.v+' · CL '+b.id+'</option>').join('')+'</select></div>'
+ const details=coreBuild(current)?buildEditor(current,manageAction):'<p>'+esc(runtimeNote(current))+'</p>'+
+  (current.runtimeReady===false||current.aiWarning?act('setup-'+current.id,'Set up runtime','blue'):'')+
+  act('reveal-'+current.id,'Open folder','blue')+(current.imported?act('unlink-'+current.id,'Remove from library','blue'):'')
+ show(caption,tabs+note+'<div class="form editor">'+picker+details+'</div>')
 }
 function run(a){
+ if(a.startsWith('waiting-')||((a.startsWith('play-')||a==='launch'||a==='remix-play')&&pendingExit()))
+  return notify(pendingExit()?.[1]||'The session has ended. You can play again.')
+ if(a.startsWith('toggle-section-'))return toggleSection(a.slice(15))
+ if(a.startsWith('remix-')&&typeof remixAction==='function')return remixAction(a)
  if(a==='check-updates')return checkUpdates(true)
  if(a==='open-release')return core('open-release').then(()=>dialog.close()).catch(err=>notify(err.message))
  if(a==='bots-reload'||a==='bots-save')return botPanel(a==='bots-save')
@@ -193,13 +320,45 @@ function run(a){
   notify('Opening folder…')
   return core(a).then(()=>{if($('#toast').textContent==='Opening folder…')notify('')}).catch(e=>notify(e.message))
  }
- if(a==='add-build'){
-  return show('Add local build','<div class="setting"><label for="import-id">Version</label><select id="import-id">'+builds.map(b=>'<option value="'+b.id+'">'+title(b.s)+' · v'+b.v+' · CL '+b.id+'</option>').join('')+'</select></div>'+act('import-build','Configure build','blue'))
+ if(a==='add-build'||a.startsWith('local-season-')){
+  const wanted=a.startsWith('local-season-')?+a.slice(13):null
+  const options=builds.filter(b=>!wanted||b.s===wanted).map(b=>'<option value="'+b.id+'">'+esc(title(b.s))+' · v'+esc(b.v)+' · CL '+esc(b.id)+'</option>').join('')
+  return show('Add local build','<div class="setting"><label for="import-id">Version</label><select id="import-id">'+options+'</select></div>'+act('import-build','Configure build','blue'))
+ }
+ if(a.startsWith('local-')){
+  run('add-build')
+  const picker=$('#import-id')
+  if(!picker||![...picker.options].some(option=>option.value===a.slice(6)))return notify('This version is not available for local import.')
+  picker.value=a.slice(6)
+  return run('import-build')
  }
  if(a==='import-build'){
   const b=builds.find(x=>x.id===$('#import-id').value)
+  if(!b)return
+  if(!coreBuild(b)){
+   notify('Choose the local game folder…')
+   return core('import-folder',b.id).then(async added=>{
+    if(!added)return
+    await reloadBuild(b)
+    manage(b.s)
+    notify('Local build added.')
+   }).catch(e=>notify(e.message))
+  }
   season=b.s
   return show(title(b.s)+' · v'+b.v,'<div class="form editor"><input type="hidden" id="build" value="'+b.id+'">'+buildEditor(b)+'</div>')
+ }
+ if(a.startsWith('install-chapter-'))return setupChapter(builds.find(b=>b.id===a.slice(16)))
+ if(a==='cancel-chapter'){notify('Cancelling runtime setup…');return core(a).catch(e=>notify(e.message))}
+ if(a==='open-radarnite')return core(a).catch(e=>notify(e.message))
+ if(/^(setup|rescan|unlink)-/.test(a)){
+  const [op,id]=a.split('-'),b=builds.find(x=>x.id===id)
+  if(!b)return
+  if(op==='setup')return runtimeSetup(b)
+  notify(op==='unlink'?'Removing the reference…':'Checking installed runtimes…')
+  return (op==='unlink'?core('forget-folder',id):Promise.resolve()).then(()=>reloadBuild(b)).then(()=>{
+   dialog.close()
+   notify(op==='unlink'?'Removed from library. Game files kept.':b.runtimeReady&&!b.aiWarning?'Runtime ready.':'Runtime setup is incomplete.')
+  }).catch(e=>notify(e.message))
  }
  if(a==='profile')return show('Player profile',field('Player name','name')+'<div class="setting"><label for="password">Password</label><input type="password" id="password" autocomplete="off" placeholder="Leave blank to keep"></div>'+act('save-profile','Save','blue'))
  if(/^(forget-|launch$|more-|less-|log-|view-|save-|restart-|ports$|newest$|folder$|copy-log$|browse$)/.test(a))return panelAction(a)
@@ -217,21 +376,27 @@ function run(a){
  if(a.startsWith('stop-')){
   if(liveGame?.id!==a.slice(5))return checkGame()
   const stopping=liveGame
-  show('Stop Fortnite?', '<p>Leave the current game? Other players can finish their match.</p>'+act('confirm-stop','STOP','play')+act('dismiss','Cancel','blue'))
+  show('Stop Fortnite?', '<p>Leave the current game? Other players can finish their match.</p>'+act('confirm-stop',stopLabel,'play stop-game')+act('dismiss','Cancel','blue'))
   $('[data-act="confirm-stop"]').onclick=()=>{
    dialog.close()
+   if(liveGame?.token===stopping.token)showGame({...stopping,phase:'closing'})
    notify('Stopping Fortnite…')
    core('stop',stopping).then(notify).catch(e=>notify(e.message)).finally(checkGame)
   }
   return
  }
  if(a==='confirm-stop')return
- if(a.startsWith('play-')){
-  if(startingBuild)return notify('A game is already starting.')
-  selected=builds.find(b=>b.installed&&b.id===a.slice(5))
-  if(selected&&window.ktb?.platform==='win32')return panelAction('launch')
+ if(a.startsWith('play-')&&startingBuild)return notify('A game is already starting.')
+ if(a.startsWith('play-'))selected=builds.find(b=>b.installed&&b.id===a.slice(5))
+ if(a.startsWith('play-')&&selected){
+  if(providerOf(selected)==='archive')return manage(selected.s)
+  if(selected.runtimeReady===false||selected.aiWarning)return runtimeSetup(selected)
+  if(window.ktb?.platform==='win32')return panelAction('launch')
+  const remote=prefs.host==='Join a friend'
+  const destination=coreBuild(selected)?remote?prefs.address:prefs.host:'Radarnite · Local'
+  const note=remote&&coreBuild(selected)?'The remote server controls bots and match settings.':runtimeNote(selected)||'Starts Fortnite with your configured server settings.'
+  return show('Launch '+title(selected.s)+'?', '<p>v'+selected.v+' · '+esc(destination)+'</p><p>'+esc(note)+'</p>'+act('launch','START','play')+act('dismiss','Cancel','blue'))
  }
- if(a.startsWith('play-')&&selected)return show('Launch '+title(selected.s)+'?', '<p>v'+selected.v+' · '+esc(prefs.host==='Join a friend'?prefs.address:prefs.host)+'</p><p>Starts Fortnite with your configured server settings.</p>'+act('launch','START','play')+act('dismiss','Cancel','blue'))
  dialog.close()
  notify('This action requires the desktop launcher.')
 }
@@ -244,6 +409,7 @@ render()
  
  builds.sort((a,b)=>a.v.localeCompare(b.v,'en',{numeric:true})||Number(a.id)-Number(b.id))
  render()
+ if(builds.some(b=>b.importError))notify('Could not read local-builds.json. Check the file in your KTB folder to restore local imports.')
  if(window.ktb?.core){
   loadExtras()
   if(managementOnly)initUpdates()
@@ -298,23 +464,46 @@ function navigate(key){
   return
  }
  if(key==='Enter'||key==='Manage'){
-  if(tile&&(focus===tile||key==='Manage'))return tile.querySelector(key==='Enter'?'.play':'button').click()
+  if(tile&&(focus===tile||key==='Manage')){
+   const primary=tile.querySelector('.play,[data-act^="waiting-"],[data-remix-play]')
+   return (key==='Enter'&&primary?primary:tile.querySelector('button:not(:disabled)'))?.click()
+  }
   if(focus.matches('button,input,select'))return focus.click()
   return document.querySelector('.tile')?.focus()
  }
  if(!dialog.open&&!page){
-  const tiles=[...document.querySelectorAll('.tile')]
+  const tiles=[...document.querySelectorAll('.tile')].filter(el=>el.offsetParent!==null)
   const actions=[...document.querySelectorAll('.library-actions button')]
   if(actions.includes(focus)){
-   if(key==='Down')return tiles[0]?.focus()
+   if(key==='Up')return focus.closest('.section-bar')?.querySelector('.section-toggle')?.focus()
+   if(key==='Down')return focus.closest('.season-section')?.querySelector('.tile')?.focus()
    if(key==='Left'||key==='Right')actions[actions.indexOf(focus)+(key==='Left'?-1:1)]?.focus()
    return
   }
-  if(!tile)return tiles[0]?.focus()
-  const cols=getComputedStyle($('.tiles')).gridTemplateColumns.split(' ').length
-  const i=tiles.indexOf(tile),next=i+({Left:-1,Right:1,Up:-cols,Down:cols}[key])
-  if(key==='Up'&&next<0)return actions[0]?.focus()
-  tiles[next]?.focus()
+  if(focus.matches('.section-toggle')){
+   const section=focus.closest('.season-section')
+   if(key==='Right')return section.querySelector('.library-actions button')?.focus()
+   if(key==='Down'){
+    const first=section.querySelector('.section-content:not([hidden]) .tile')
+    return (first||section.nextElementSibling?.querySelector('.section-toggle'))?.focus()
+   }
+   if(key==='Up'){
+    const previous=section.previousElementSibling
+    return (previous?.querySelector('.section-content:not([hidden]) .tile:last-child')||previous?.querySelector('.section-toggle'))?.focus()
+   }
+   return
+  }
+  if(!tile)return document.querySelector('.section-toggle')?.focus()
+  const section=tile.closest('.season-section'),inSection=tiles.filter(item=>item.closest('.season-section')===section)
+  const rect=tile.getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2
+  const candidates=inSection.filter(item=>item!==tile).map(item=>{
+   const box=item.getBoundingClientRect(),x=box.left+box.width/2-cx,y=box.top+box.height/2-cy
+   const valid={Left:x<0&&Math.abs(y)<rect.height/2,Right:x>0&&Math.abs(y)<rect.height/2,Up:y<-rect.height/2,Down:y>rect.height/2}[key]
+   return {item,valid,score:['Left','Right'].includes(key)?Math.abs(x):Math.abs(y)*2+Math.abs(x)}
+  }).filter(x=>x.valid).sort((a,b)=>a.score-b.score)
+  if(candidates[0])return candidates[0].item.focus()
+  if(key==='Up')return section.querySelector('.section-toggle')?.focus()
+  if(key==='Down')return section.nextElementSibling?.querySelector('.section-toggle')?.focus()
   return
  }
  const list=[...(dialog.open?dialog:main).querySelectorAll('button,input,select')].filter(el=>!el.disabled)

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+base=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame
+{
+echo 'using uint8_t = unsigned char;'
+sed -n '/^enum class ECoreAthenaBotWeaponType /,/^};/p' "$base/Public/Athena/AI/CoreAthenaBotController.h"
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
+cat <<'CPP'
+using K = ECoreAthenaBotWeaponType;
+static_assert(PumpFollowUp(700,1.1f,5,5,4.4f));
+static_assert(!PumpFollowUp(700,.55f,5,5,4.4f));
+static_assert(!PumpFollowUp(700,1.1f,5,5,5)); // warning pause
+static_assert(!PumpFollowUp(700,1.1f,6,5,4.4f)); // longer player-facing delay
+static_assert(!PumpFollowUp(2600,1.1f,5,5,4.4f));
+static_assert(BeatsReload(.5f,1.7f) && !BeatsReload(.5f,.64f));
+static_assert(!BeatsReload(1.3f,1.45f)); // spare is itself cooling down
+constexpr FWeaponOpportunity Room{700,false,false,false,true};
+constexpr FWeaponOpportunity SecondShot{700,false,false,true,true};
+constexpr FWeaponOpportunity EnemyBusy{700,false,true,false,true};
+constexpr FWeaponOpportunity Cautious{700,false,true,false,false};
+constexpr FWeaponOpportunity Chase{1700,false,false,false,true};
+constexpr FWeaponOpportunity Wall{800,true,false,false,false};
+// The same close-range curve applies to both. Open with the pump then
+// switch to a loaded SMG before a slow pump can be fired again.
+static_assert(Room.Score(K::Shotgun,4,2250,100,.5f) > Room.Score(K::SMG,24,3200,100,0) + 11);
+static_assert(SecondShot.Score(K::SMG,24,3200,100,.5f) > SecondShot.Score(K::Shotgun,3,2250,100,1.2f) + 11);
+static_assert(SecondShot.Score(K::SMG,0,3200,100,.5f) < SecondShot.Score(K::Shotgun,3,2250,100,1.2f));
+static_assert(EnemyBusy.Score(K::SMG,24,3200,100,0) > Cautious.Score(K::SMG,24,3200,100,0));
+static_assert(Cautious.Score(K::SMG,24,3200,100,0) > Room.Score(K::SMG,24,3200,100,0));
+static_assert(Chase.Score(K::AssaultRifle,30,15000,2,.5f) > Chase.Score(K::SMG,1,3200,100,0) + 11);
+static_assert(Chase.Score(K::AssaultRifle,30,15000,2,.5f) < Chase.Score(K::SMG,20,3200,100,0));
+static_assert(Wall.Score(K::AssaultRifle,30,15000,2,.5f) > Wall.Score(K::Shotgun,5,2250,100,0) + 11);
+static_assert(Wall.Score(K::SMG,20,3200,100,.5f) > Wall.Score(K::Pistol,16,4300,100,0) + 11);
+static_assert(Chase.Score(K::SMG,20,1500,100,0) == -1000.f);
+static_assert(FWeaponOpportunity{300,true,false,false,true}.Score(K::Launcher,1,5000,100,0) == -1000.f);
+CPP
+} | "${CXX:-clang++}" -x c++ -std=c++23 -fsyntax-only -

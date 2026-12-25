@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build the independent Chapter 2 runtime. Run this from a Linux build host.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+out=${1:-"${KTB_HOME:-$HOME/Games/Fortnite-S1}/runtimes/core-chapters"}
+if [[ -e "$out" || -L "$out" ]]; then echo "Choose a new output directory. Keeping $out" >&2; exit 1;fi
+for tool in git python3 dotnet clang lld-link node tar; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2;exit 1; };done
+sdk=$(cd "${KTB_SDK:-$repo/bot-build/sdk}" && pwd -P)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+source_opts=()
+if [[ -n ${KTB_CORE_SRC:-} ]]; then source_opts+=(--source "$KTB_CORE_SRC"); fi
+if [[ -n ${KTB_MINHOOK_SRC:-} ]]; then source_opts+=(--minhook "$KTB_MINHOOK_SRC"); fi
+export KTB_JOBS=${KTB_JOBS:-2}
+python3 -B "$repo/prepare-bots.py" --out "$work/server/src" "${source_opts[@]}"
+python3 -B "$repo/prepare-bots.py" --out "$work/stock/src" --stock "${source_opts[@]}"
+for project in server client redirect; do
+  echo "Compiling $project"
+  mkdir -p "$work/$project"
+  (
+    cd "$work/$project"
+    ln -s "$sdk" sdk
+    opts=()
+    if [[ $project != server ]]; then
+      ln -s ../stock/src src
+      opts+=(--chapter-"$project")
+    fi
+    if ! python3 -B "$repo/bot-build/build.py" "${opts[@]}"; then
+      find . -name '*.log' -type f -size +0 -exec head -n 16 {} \; >&2
+      exit 1
+    fi
+  )
+done
+KTB_HOST_OUTPUT="$work/host" bash "$repo/desktop/build-host.sh"
+python3 -B "$repo/bot-build/stage-chapters.py" --built "$work" --out "$out"

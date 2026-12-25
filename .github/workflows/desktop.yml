@@ -7,8 +7,11 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
-      - 'patches/corev2.patch'
+      - 'patches/corev2*.patch'
+      - 'bot-build/policy/**'
       - 'prepare-bots.py'
+      - 'remix/**'
+      - 'bot-build/build.py'
       - '.github/workflows/desktop.yml'
       - 'flake.nix'
       - 'catalog.json'
@@ -27,6 +30,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check Remix behavior
+        run: c++ -std=c++20 -Wall -Wextra -Werror -fsyntax-only remix/tests/*.cpp
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
@@ -40,17 +45,40 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  remix:
+    # Match the pinned Client.vcxproj's Visual Studio 2022 v143 toolset.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: microsoft/setup-msbuild@v2
+      - run: python remix/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ktb-remix
+          path: |
+            desktop/local/host/KtbRemix.dll
+            desktop/local/host/KtbRemix.NOTICES.txt
+          if-no-files-found: error
+          retention-days: 1
+
   packages:
-    needs: host
+    needs: [host, remix]
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             target: linux
+            unpacked: linux-unpacked
             pattern: '*.AppImage'
           - os: windows-2022
             target: windows
+            unpacked: win-unpacked
             pattern: '*.exe'
           - os: macos-latest
             target: mac
@@ -73,6 +101,11 @@ jobs:
         with:
           name: ktb-host
           path: desktop/local/host
+      - uses: actions/download-artifact@v4
+        if: matrix.target != 'mac'
+        with:
+          name: ktb-remix
+          path: desktop/local/host
       - uses: microsoft/setup-msbuild@v2
         if: matrix.target == 'windows'
       - if: matrix.target == 'windows'
@@ -82,8 +115,27 @@ jobs:
       - env:
           KTB_REQUIRE_BOTS: '1'
         run: npm --prefix desktop run package:${{ matrix.target }}
-      - if: matrix.target == 'windows'
-        run: node desktop/tests/windows-smoke.cjs
+      - name: Check Windows downloads, clean setup and client exit
+        if: matrix.target == 'windows'
+        shell: bash
+        run: |
+          dir=desktop/dist/release/win-unpacked/resources
+          KTB_TEST_7ZIP="$(cygpath -aw "$dir/ktb-tools/7za.exe")" node --test desktop/native-install.test.cjs desktop/chapter-install.test.cjs
+          node --test desktop/windows-play.test.cjs
+          node --test --test-name-pattern='Client exit' desktop/core.test.cjs
+          cmp desktop/local/host/KtbHost.exe "$dir/app/desktop/local/host/KtbHost.exe"
+          cmp desktop/local/host/bots/Core.dll "$dir/app/desktop/local/host/bots/Core.dll"
+          cmp desktop/local/host/KtbRemix.dll "$dir/app/desktop/local/host/KtbRemix.dll"
+          node desktop/tests/windows-smoke.cjs
+      - name: Verify the packaged session host and Remix client
+        if: matrix.target != 'mac'
+        shell: bash
+        run: |
+          cd desktop/dist/release/${{ matrix.unpacked }}/resources/app/desktop/local/host
+          test -s KtbHost.exe
+          test -s LICENSE
+          test -s KtbRemix.dll
+          test -s KtbRemix.NOTICES.txt
       - uses: actions/upload-artifact@v4
         with:
           name: ktb-${{ matrix.target }}
@@ -91,7 +143,7 @@ jobs:
           if-no-files-found: error
 
   nix:
-    needs: host
+    needs: [host, remix]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -101,10 +153,16 @@ jobs:
         with:
           name: ktb-host
           path: desktop/local/host
+      - uses: actions/download-artifact@v4
+        with:
+          name: ktb-remix
+          path: desktop/local/host
       - uses: cachix/install-nix-action@v31
       - run: |
           KTB_HOST_DIR="$PWD/desktop/local/host" nix build .#ktb --impure --no-write-lock-file
           test -x result/bin/ktb
           test -x result/share/ktb/desktop/start-linux
           test -s result/share/ktb/desktop/local/host/KtbHost.exe
+          test -s result/share/ktb/desktop/local/host/KtbRemix.dll
+          test -s result/share/ktb/desktop/local/host/KtbRemix.NOTICES.txt
           test -s result/share/ktb/desktop/local/host/LICENSE

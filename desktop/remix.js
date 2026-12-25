@@ -1,0 +1,41 @@
+// Remix uses the exact v3.6 build and the launch path supplied by the app host.
+const remixBuildId='4019403'
+function remixCard(){
+ const b=builds.find(b=>b.id===remixBuildId)
+ if(!b)return ''
+ const [style,label]=remixButton()
+ let action
+ if(job?.key===b.id&&job.op==='download')action=act('pause-'+b.id,'<span></span><small></small>','play transfer-button')
+ else if(!b.installed)action=act((managementOnly?'version-':'start-download-')+b.id,icon('download')+(b.partial?' RESUME':' DOWNLOAD'),'play')
+ else action=act('remix-manage','Manage','blue')+(managementOnly?act('reveal-'+b.id,'FINDER','play'):
+  '<button class="'+style+'" data-remix-play data-act="remix-play">'+label+'</button>')
+ return '<article class="tile remix-card" tabindex="0" aria-label="KTB Remix, Season 3 v'+esc(b.v)+'" style="--season-hue:273">'+
+  '<img data-art-season="3" alt="" referrerpolicy="no-referrer" src="'+esc(art(3))+'">'+
+  '<div class="text"><div class="remix-title"><h3>Season 3</h3><span>v'+esc(b.v)+'</span></div>'+
+  '<ul class="remix-features"><li>Season 2 post-processing</li><li>Rarity glow and particles</li><li>Run by Default</li><li>Requeue after elimination</li></ul></div>'+
+  '<div class="actions">'+action+'</div></article>'
+}
+function remixRunning(){
+ return !!liveGame?.remix&&liveGame.id===remixBuildId
+}
+function remixButton(){
+ const waiting=pendingExit()
+ if(waiting)return ['unavailable',remixRunning()?waiting[0]:'WAIT']
+ return remixRunning()?['play stop-game',stopLabel]:['play','PLAY']
+}
+function syncRemixButton(){
+ const button=$('[data-remix-play]')
+ if(!button)return
+ const [style,label]=remixButton()
+ if(button.className!==style||button.innerHTML!==label){button.className=style;button.innerHTML=label}
+}
+function remixAction(action){
+ const b=builds.find(x=>x.id===remixBuildId)
+ if(!b)return
+ if(action==='remix-manage'||action==='remix-installs')return manage(b.s,action==='remix-installs',b)
+ if(action!=='remix-play'||!b.installed||managementOnly)return
+ if(remixRunning())return run('stop-'+b.id)
+ if(liveGame)return notify('Stop the current game before starting Remix.')
+ selected={...b,remix:true}
+ return panelAction('launch')
+}

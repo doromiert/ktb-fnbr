@@ -34,9 +34,14 @@ async function upgrade(file){
  }finally{await fs.rm(tmp,{force:true})}
 }
 
-async function seedBackend(data,windowsManaged=false){
+async function seedBackend(data,windowsManaged=false,chapter=false){
  await fs.mkdir(data,{recursive:true})
  const file=path.join(data,'settings.json')
+ if(chapter){
+  await create(file,{matchmakingGatherSeconds:0,warmupSeconds:10,bots:{forcePlayerAIs:true,count:100,fillPlayerTeams:true,level:10,botFightChance:10}})
+  if(windowsManaged)await create(path.join(data,'ktb-config.json'),{giveAllCosmetics:true})
+  return
+ }
  if(!windowsManaged){
   await create(file,{matchmakingGatherSeconds:0})
   return

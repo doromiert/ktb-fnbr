@@ -7,6 +7,7 @@ const root=process.env.KTB_HOME||p.join(app.getPath('home'),'Games','Fortnite-S1
 const local=process.env.KTB_CORE||p.join(process.env.LOCALAPPDATA||p.join(root,'compat/pfx/drive_c/users/steamuser/AppData/Local'),'Core-Launcher')
 const logs=p.join(local,'Logs')
 const file=p.join(local,'settings.json')
+const currentGame=require('./session.cjs').monitor(local,()=>require('./direct.cjs').hostRunning())
 const prefsFile=p.join(app.getPath('userData'),'profiles.json')
 const read=async f=>JSON.parse((await fs.readFile(f,'utf8')).replace(/^\uFEFF/,''))
 const current=()=>read(file)
@@ -17,6 +18,8 @@ const write=async(f,obj)=>{
  await fs.rename(tmp,f)
 }
 const {windowsDefaults,fields,nativeFolder,applyBuild,updateSettings,registerInstalled}=require('./registration.cjs')
+const {releases,usesCore,imports,addFolder}=require('./runtimes.cjs')
+const currentPort=async()=>(await currentGame())?.chapterBackend?5596:5595
 const redact=s=>s.replace(/((?:auth_password|password|authorization|access_token|refresh_token|client_secret|token)["']?\s*[:=]\s*)(?:"[^"]*"|[^\s,]+)/ig,'$1[hidden]').replace(/Bearer\s+\S+/gi,'Bearer [hidden]')
 async function config(){
  const s=await current().catch(e=>{
@@ -51,7 +54,8 @@ async function log(name){
  if(!Object.hasOwn(files,name))throw Error('Log unavailable')
  if(name==='Last client exit')return require('./client-exit.cjs').clientExit(logs,tail)
  if(name==='Backend'&&process.platform==='linux'){
-  const output=await exec('journalctl',['--user','-u','fortnite-ch1-backend','-n','350','--no-pager','-o','cat'],{timeout:2500}).catch(()=>null)
+  const service=(await currentPort())===5596?'ktb-chapter-backend':'fortnite-ch1-backend'
+  const output=await exec('journalctl',['--user','-u',service,'-n','350','--no-pager','-o','cat'],{timeout:2500}).catch(()=>null)
   if(output?.stdout.trim()&&!output.stdout.includes('-- No entries --'))return redact(output.stdout.slice(-262144))
  }
  if(['Launcher','Backend'].includes(name))return redact(await tail(files[name]))
@@ -63,7 +67,7 @@ async function log(name){
  return ''
 }
 async function sessions(){
- const res=await fetch('http://127.0.0.1:5595/core/api/sessions',{signal:AbortSignal.timeout(2400),redirect:'error'})
+ const res=await fetch('http://127.0.0.1:'+await currentPort()+'/core/api/sessions',{signal:AbortSignal.timeout(2400),redirect:'error'})
  if(!res.ok)throw Error('Core unavailable')
  return (await res.json()).filter(x=>!x.remoteHost).map(x=>({slot:Number(x.serverPort)-7776,port:Number(x.serverPort),beacon:Number(x.beaconPort),players:Number(x.currentPlayers),mode:x.gameMode==='FORTATHENA'?'Battle Royale':'Save the World',started:!!x.started})).sort((a,b)=>a.port-b.port)
 }
@@ -114,26 +118,30 @@ async function save(kind,data){
  return 'Saved for the next Core start'
 }
 let launching=false
-async function launch(id,protonPaths){
+async function launch(id,protonPaths,remix){
  if(launching)throw Error('A game is already starting.')
  launching=true
  try{
-  return await require('./direct.cjs').direct({root,file,id,protonPaths,opts:(await profiles())[id]||{}})
+  return await require('./direct.cjs').direct({root,file,id,protonPaths,remix,opts:(await profiles())[id]||{}})
  }finally{launching=false}
 }
 module.exports=(win,protonPaths,transfers)=>{
  const {standalone,updates}=require('./updates.cjs')
  const pkg=app.isPackaged?require(p.join(app.getAppPath(),'package.json')):{}
  const update=updates(standalone(pkg)?pkg:null,shell)
+ let installing=null
  ipcMain.handle('core',async(e,op,arg)=>{
   if(e.senderFrame!==win.webContents.mainFrame)throw Error('Unauthorized frame')
   try{
    switch(op){
     case 'update-info':case 'check-updates':case 'open-release':return await update(op)
     case 'config':return await config()
-    case 'session':return await require('./session.cjs').session(local)
+    case 'session':return await currentGame()
     case 'stop':return await require('./session.cjs').stop(local,arg)
-    case 'match':return await require('./match.cjs').match(arg,fetch,p.join(local,'PrivateBots'))
+    case 'match':{
+     const port=await currentPort()
+     return await require('./match.cjs').match(arg,fetch,port===5596?null:p.join(local,'PrivateBots'),port)
+    }
     case 'art':return await Promise.all(require('./art.json').map(async ({s,url})=>{
      const local=await fs.access(p.join(__dirname,'local',s+'.jpg')).then(()=>true,()=>false)
      return local?null:url
@@ -144,11 +152,36 @@ module.exports=(win,protonPaths,transfers)=>{
      if(!build)throw Error('Unknown build.')
      return {source:new URL(build.url).hostname,cache:p.join(root,'cache','desktop'),install:p.join(root,'builds','CL-'+build.id)}
     }
+    case 'import-folder':case 'forget-folder':{
+     if(!releases.has(arg)||usesCore(arg))throw Error('Unknown local build.')
+     let dir=null
+     if(op==='import-folder'){
+      const result=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:'Select CL-'+arg+' · Engine and FortniteGame'})
+      if(result.canceled)return false
+      dir=result.filePaths[0]
+     }
+     await addFolder(root,arg,dir)
+     return true
+    }
+    case 'install-chapter':{
+     if(installing)throw Error('The chapter runtime is already downloading.')
+     installing=new AbortController()
+     const report=message=>{if(!win.isDestroyed())win.webContents.send('chapter-progress',message)}
+     try{
+      await require('./chapter-install.cjs').installChapter(root,arg,report,installing.signal)
+      return 'Chapter runtime ready.'
+     }catch(e){if(installing.signal.aborted)throw Error('Runtime setup cancelled.');throw e}
+     finally{installing=null}
+    }
+    case 'cancel-chapter':installing?.abort();return
+    case 'open-radarnite':
+     await shell.openExternal('https://github.com/Radarnite/radarnite-launcher/releases')
+     return true
     case 'open-installs':case 'open-cache':case 'reveal':{
      let dir=p.join(root,'builds')
      if(op==='reveal'){
-      if(!require('../catalog.json').some(b=>b.id===arg))throw Error('Unknown build.')
-      dir=p.join(dir,'CL-'+arg)
+      if(!releases.has(arg))throw Error('Unknown build.')
+      dir=await module.exports.buildFolder(arg)
      }else if(op==='open-cache')dir=p.join(root,'cache','desktop')
      else await fs.mkdir(dir,{recursive:true})
      const folder=await fs.lstat(dir).catch(e=>{if(e.code!=='ENOENT')throw e})
@@ -159,7 +192,9 @@ module.exports=(win,protonPaths,transfers)=>{
     }
     case 'register':await registerInstalled(root,file,arg);return 'Build registered'
     case 'save':return await save(arg.kind,arg.data)
-    case 'launch':if(transfers?.busy()&&!transfers.canPause())throw Error('Wait for build maintenance to finish.'); return await launch(arg,protonPaths)
+    case 'launch':case 'launch-remix':
+     if(transfers?.busy()&&!transfers.canPause())throw Error('Wait for build maintenance to finish.')
+     return await launch(arg,protonPaths,op==='launch-remix')
     case 'deaths':return await require('./deaths.cjs').replay(root,logs)
     case 'sessions':return await sessions()
     case 'sources':return Object.keys(await sources())
@@ -180,3 +215,16 @@ module.exports=(win,protonPaths,transfers)=>{
 }
 
 module.exports.registerInstalled=id=>registerInstalled(root,file,id)
+module.exports.buildFolder=async id=>{
+ if(!releases.has(id))return null
+ if(!usesCore(id)){
+  const dir=p.join(root,'builds','CL-'+id)
+  return await fs.stat(dir).then(s=>s.isDirectory(),()=>false)?dir:(await imports(root))[id]||dir
+ }
+ const b=await current().then(s=>s.Builds.find(x=>String(x.Changelist)===id),()=>null)
+ if(b?.Path&&b.Executable&&!p.win32.isAbsolute(b.Executable)&&!b.Executable.split(/[\\/]/).includes('..')){
+  const dir=nativeFolder(root,b.Path)
+  if(p.isAbsolute(dir)&&p.parse(dir).root!==dir&&await fs.stat(p.join(dir,...b.Executable.split(/[\\/]/))).then(s=>s.isFile(),()=>false))return dir
+ }
+ return p.join(root,'builds','CL-'+id)
+}

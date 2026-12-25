@@ -12,7 +12,7 @@ async function smoke(){
  const local=p.join(process.env.LOCALAPPDATA,'Core-Launcher')
  const file=p.join(local,'settings.json')
  await assert.rejects(fs.stat(local),{code:'ENOENT'})
- const id='4629139',folder=p.join(root,'builds','CL-'+id)
+ const id='4019403',folder=p.join(root,'builds','CL-'+id)
  const dir=p.join(folder,'FortniteGame','Binaries','Win64')
  await fs.mkdir(dir,{recursive:true})
  await fs.mkdir(p.join(folder,'Engine'))
@@ -23,7 +23,7 @@ async function smoke(){
  const block=p.join(local,'ktb-session.json.tmp')
  await fs.mkdir(block,{recursive:true})
  try{
-  console.log(await direct({root,file,id,opts:{}}))
+  console.log(await direct({root,file,id,remix:true,opts:{}}))
   for(let n=0;n<80;n++){
    const log=await fs.readFile(p.join(local,'Logs','Launcher.log'),'utf8').catch(()=>'')
    if(log.includes('session status write delayed'))break
@@ -52,6 +52,8 @@ async function smoke(){
     const log=await fs.readFile(p.join(local,'Logs','Launcher.log'),'utf8')
     assert.match(log,/session status write delayed/)
     console.log('Packaged host recovered from denied session status write.')
+    assert(status.remix,'The host must identify this as Remix, separate from ordinary Season 3.')
+    assert.match(log,/selected Season 3 Remix/)
     assert.match(log,/advanced bots and fast fill selected/)
     assert.match(log,/--config .*ktb-config.json/)
     const admin=await (await fetch('http://127.0.0.1:5595/admin/api/settings')).json()

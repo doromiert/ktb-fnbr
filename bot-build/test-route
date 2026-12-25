@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+f=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+{
+cat <<'CPP'
+struct ABuildingSMActor {};
+struct AFortPickup {};
+template<class T> struct TWeakObjectPtr {
+    T* Value = nullptr;
+    constexpr T* Get() const { return Value; }
+    constexpr void operator=(T* p) { Value=p; }
+};
+struct FVector { float X=0, Y=0, Z=0; };
+namespace FMath { constexpr float Abs(float x) { return x<0 ? -x : x; } }
+// The simulated walks below stay on the X axis.
+constexpr float Dist2D(const FVector& a, const FVector& b) { return FMath::Abs(a.X-b.X); }
+CPP
+sed -n '/^struct FRouteRecovery$/,/^};/p; /^struct FHealingApproach$/,/^};/p' "$f" | sed 's/^    bool Try(/    constexpr bool Try(/; s/^    bool ReachedLimit(/    constexpr bool ReachedLimit(/'
+cat <<'CPP'
+constexpr bool TestRoom()
+{
+    FRouteRecovery r;
+    ABuildingSMActor a, b;
+    if (!r.Try(1, {}, &a, false)) return false;
+    if (r.Try(4, {250}, &a, false)) return false;
+    if (!r.Try(8, {500}, nullptr, false)) return false;
+    if (r.Try(15, {720}, nullptr, false)) return false;
+    if (r.Try(22, {880}, &b, false)) return false;
+    if (!r.Try(23, {880}, &b, true)) return false;
+    if (!r.Try(34, {850}, nullptr, false)) return false;
+    if (r.Try(41, {840}, nullptr, false)) return false;
+    if (!r.Try(42, {840,0,800}, nullptr, false)) return false;
+    return r.Try(44, {2400,0,800}, &b, false);
+}
+constexpr bool TestShield()
+{
+    AFortPickup shield, medkit;
+    FHealingApproach t;
+    // Oscillation with no net progress, then a different pickup.
+    for (int i=0; i<36; ++i)
+        if (t.ReachedLimit(&shield, 3500.f - (i%2)*90.f, i*.25f)) return false;
+    if (!t.ReachedLimit(&shield, 3500.f, 9.f)) return false;
+    if (t.ReachedLimit(&medkit, 3500.f, 9.25f)) return false;
+    // Pausing to fight is free. Genuine progress refreshes the budget.
+    for (int i=0; i<90; ++i)
+        if (t.ReachedLimit(&medkit, 3500.f - i*12.f, 25.f + i*.25f)) return false;
+    return true;
+}
+static_assert(TestRoom());
+static_assert(TestShield());
+CPP
+} | "${CXX:-clang++}" -std=c++23 -x c++ -fsyntax-only -

@@ -33,30 +33,49 @@ function downloadPercent(bytes,total){
 }
 function installRow(b,current){
  const pending=job?.key===b.id
- let size=b.installed?b.bytes==null?(b.measured?'Unknown':'Measuring…'):gb(b.bytes):gb(b.size)
+ let size=b.installed?b.bytes==null?(b.measured?'Unknown':'Measuring…'):gb(b.bytes):b.localOnly?'From disk':gb(b.size)
  if(!pending&&b.partial&&b.savedBytes!=null)size=downloadAmount(b.savedBytes)+' saved · '+esc(downloadPercent(b.savedBytes,b.size))
  let action
  if(pending)action=job.pausing?'<small>Pausing…</small>':job.op==='download'?act('pause-'+b.id,'Pause','get'):'<small>Working…</small>'
  else if(b.installed)action=b.managed?act('delete-'+b.id,'Delete','delete'):'<small>Local build</small>'
+ else if(b.localOnly)action=act('local-'+b.id,'Add local','get')
  else action=(b.partial?act('clear-'+b.id,'Clear','delete'):'')+act('version-'+b.id,b.partial?'Resume':'Download','get')
- return '<div class="version '+(current===b?'on':'')+'"><span>v'+b.v+' <small>CL '+b.id+'</small></span><small id="bytes-'+b.id+'">'+size+'</small>'+action+'</div>'
+ const support=b.s>10?'<small class="runtime-label">'+esc(runtimeLabel(b))+'</small>':''
+ return '<div class="version '+(current===b?'on':'')+'"><span>v'+b.v+' <small>CL '+b.id+'</small>'+support+'</span><small id="bytes-'+b.id+'">'+size+'</small>'+action+'</div>'
 }
 function confirmTransfer(action,id){
  const b=builds.find(x=>x.id===id)
- if(!b)return
+ if(!b||b.localOnly)return
  if(job)return notify('Finish the current transfer first.')
  const label={delete:'Delete',download:b.partial?'Resume':'Download',clear:'Clear partial download for'}[action]
  const explanation=action==='delete'?'This permanently deletes the managed game folder and all files in it. Core settings and player accounts are kept.':action==='clear'?'Delete the saved download segments for this version?':'Community archive · '+gb(b.size)+' download. KTB verifies the archive before extraction.'
- const platformNote=action==='download'&&managementOnly?'<p>This archive contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.</p>':''
+ const detail=managementOnly?'This archive contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.':runtimeNote(b)
+ const platformNote=action==='download'?((b.expanded?'<p>Allow '+gb(b.expanded+b.size+256*1024**2)+' free for download and extraction.</p>':'')+(detail?'<p>'+esc(detail)+'</p>':'')):''
  const saved=b.partial&&b.savedBytes!=null?'<p>'+downloadAmount(b.savedBytes)+' of '+gb(b.size)+' saved ('+esc(downloadPercent(b.savedBytes,b.size))+')</p>':''
  show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p><p>'+explanation+'</p>'+saved+platformNote+'<div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
+}
+function syncTransferButton(){
+ if(!job)return
+ for(const button of document.querySelectorAll('.transfer-button')){
+  button.disabled=!!(job.pausing||job.registering)
+  button.firstElementChild.textContent=job.registering?'FINISHING…':job.pausing?'STOPPING…':'STOP DOWNLOAD'
+  button.lastElementChild.textContent=job.caption
+  button.style.setProperty('--progress',job.percent+'%')
+ }
 }
 function paintTransfer(message){
  const b=builds.find(x=>x.id===message.key)
  const bytes=message.bytes||0
+ let percent=message.percent
+ if(['Downloading','Retrying download','Joining','Verifying'].includes(message.phase)){
+  percent=Math.min(100,100*bytes/b.size)
+ }
+ job.percent=percent??(job.pausing?job.percent:0)
+ job.caption=message.phase+(percent==null?'':' · '+(message.bytes!=null?downloadPercent(bytes,b.size):percent.toFixed(1)+'%'))
+ syncTransferButton()
  let detail=''
  if(['Downloading','Retrying download','Verifying'].includes(message.phase)){
-  detail=' · '+downloadPercent(bytes,b.size)+' · '+downloadAmount(bytes)+' / '+gb(b.size)
+  detail=' · '+downloadAmount(bytes)+' / '+gb(b.size)
   if(message.phase==='Downloading'){
    if(message.connections)detail+=' · '+message.connections+(message.connections===1?' connection':' connections')
    const now=performance.now()
@@ -67,7 +86,13 @@ function paintTransfer(message){
   }
  }
  downloadStatus.hidden=false
- downloadStatus.textContent=title(b.s)+' v'+b.v+' · '+message.phase+detail
+ downloadStatus.textContent=title(b.s)+' v'+b.v+' · '+job.caption+detail
+}
+function refreshTransferTiles(){
+ if(page!==0)return
+ const scroll=main.scrollTop
+ render()
+ main.scrollTop=scroll
 }
 async function startTransfer(op,id){
  const b=builds.find(x=>x.id===id)
@@ -75,28 +100,33 @@ async function startTransfer(op,id){
  if(op!=='pause'){
   if(job)return notify('Finish the current transfer first.')
   samples=[]
-  job={op,key:id,connections:downloadConnections()}
+  job={op,key:id,season:b.s,connections:downloadConnections()}
   dialog.close()
   paintTransfer({...job,phase:'Starting…'})
+  if(op==='download')refreshTransferTiles()
  }else{
   if(!job||job.key!==id||job.pausing||job.registering)return
   job.pausing=true
-  paintTransfer({...job,phase:'Pausing… saving progress'})
+  paintTransfer({key:id,phase:'Pausing… saving progress'})
   const detail=$('#job-detail')
   if(detail)detail.textContent=downloadStatus.textContent
-  const pause=$('[data-act="pause-'+id+'"]')
+  const pause=$('dialog [data-act="pause-'+id+'"]')
   if(pause){pause.disabled=true;pause.textContent='Pausing…'}
  }
+ const current=job
  try{
   const result=await window.ktb.transfer(op,id,job.connections)
   if(result.error)throw Error(result.error)
  }catch(e){
-  if(op!=='pause'){job=null;downloadStatus.hidden=true}
-  else if(job?.key===id){
+  if(job!==current)return
+  if(op!=='pause'){
+   job=null;downloadStatus.hidden=true
+   refreshTransferTiles()
+  }else{
    job.pausing=false
-   const pause=$('[data-act="pause-'+id+'"]')
+   const pause=$('dialog [data-act="pause-'+id+'"]')
    if(pause){pause.disabled=false;pause.textContent='Pause'}
-   paintTransfer({...job,phase:'Pause failed · Try again'})
+   paintTransfer({key:id,phase:'Pause failed · Try again'})
    const detail=$('#job-detail')
    if(detail)detail.textContent=downloadStatus.textContent
   }
@@ -127,7 +157,7 @@ window.ktb?.onTransfer?.(message=>{
    if(label)label.textContent=value==null?'Unknown':gb(value)
   })
  }
- if(page===0)render()
+ refreshTransferTiles()
  if(dialog.open&&($('#job-detail')||($('.installs')&&season===b.s)))manage(b.s,true)
  if(message.error){
   downloadStatus.hidden=false
@@ -143,8 +173,12 @@ window.ktb?.onTransfer?.(message=>{
   downloadStatus.dataset.error=message.registrationError
   return notify('Build installed. Open the footer to retry Core registration.')
  }
- if(!message.error&&message.op==='download'&&message.installed&&window.ktb?.core&&!managementOnly)loadCore()
- notify(message.error||(message.paused?'Download paused':({clear:'Partial download cleared',delete:'Build deleted',download:managementOnly?'Build installed. Choose Finder to open it.':'Build installed and registered in Core.'})[message.op]))
+ if(!message.error&&message.op==='download'&&message.installed&&window.ktb?.core&&!managementOnly){
+  if(coreBuild(b))loadCore()
+  else reloadBuild(b).catch(e=>notify(e.message))
+ }
+ const complete=managementOnly?'Build installed. Choose Finder to open it.':coreBuild(b)?'Build installed and registered in Core.':'Build installed · '+runtimeLabel(b)
+ notify(message.error||(message.paused?'Download paused':({clear:'Partial download cleared',delete:'Build deleted',download:complete})[message.op]))
 })
 async function retryRegistration(id){
  if(job)return notify('Finish the current transfer first.')

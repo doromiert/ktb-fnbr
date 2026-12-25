@@ -55,14 +55,15 @@ for(const platform of ['darwin','win32']){
   assert.equal(await fs.readFile(p.join(cache,'other.7z'),'utf8'),'other')
  })
 }
-test('Real 7-Zip runs in a folder with spaces and publishes only a validated game', {skip:!tool},async t=>{
+for(const fmt of ['7z','zip'])test('Real 7-Zip publishes a validated '+fmt+' archive in a folder with spaces', {skip:!tool},async t=>{
  const root=await fixture(t)
  const exe=p.join('FortniteGame','Binaries','Win64','FortniteClient-Win64-Shipping.exe')
  await fs.mkdir(p.join(root,'wrapper','Engine'),{recursive:true})
  await fs.mkdir(p.join(root,'wrapper',p.dirname(exe)),{recursive:true})
  await fs.writeFile(p.join(root,'wrapper',exe),'fixture')
- await promisify(execFile)(tool,['a','-t7z','game.7z','wrapper'],{cwd:root,windowsHide:true})
- const data=await fs.readFile(p.join(root,'game.7z')),b=entry(data)
+ await promisify(execFile)(tool,['a','-t'+fmt,'game.'+fmt,'wrapper'],{cwd:root,windowsHide:true})
+ const data=await fs.readFile(p.join(root,'game.'+fmt)),b=entry(data)
+ b.url='https://example.invalid/build.'+fmt
  const phases=[]
  const params={root,b,tool,request:async()=>new Response(data),signal:new AbortController().signal,report:m=>phases.push(m.phase)}
  await install({...params,op:'download'})

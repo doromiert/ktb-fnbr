@@ -1,10 +1,10 @@
 # Kiedyś To Było · KTB FNBR
 
-Play Chapter 1 private matches solo or with friends. KTB adds a Linux build manager, graphics presets, match controls, a CoreV2 bot patch and an optional Linux voice teammate. The host runs the game server and backend. **Friends need the same Fortnite build.** Windows and Linux players can use the same host.
+Play Season 3 Remix and classic private matches with friends or bots. KTB manages builds, local hosting, graphics and match controls. **Friends need the same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Windows beta 1.10](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.10)** · **[Linux and macOS beta 1.6](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.6)** · [Launcher setup and controls](desktop/README.md)
+**[Download beta 1.11 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.11)** · [Launcher setup and controls](desktop/README.md)
 
-Windows sets up Core automatically. Linux needs initial Core setup. The macOS apps support management only. Windows includes the KTB server patch for local matches. Linux hosts can build it separately.
+Windows sets up Core automatically and includes the patched Chapter 1 server. Linux needs initial Core setup. The macOS apps support management only. For later seasons, see [chapter support](desktop/README.md#chapter-support).
 
 This independent project has no affiliation with Epic Games. Supply your own game files. No Fortnite game files, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
 
@@ -92,12 +92,14 @@ In KTB, open **Servers → Play on → Join a friend**, enter the address and sa
 
 ## Build the host patch
 
+These instructions target Chapter 1, including the server used by Season 3 Remix. For Chapter 2 use the [separate chapter bundle](patches/README.md#chapter-runtime).
+
 The [patch](patches/README.md) changes bot movement, fear, aim, building, combat pacing, looting and Duos orders. It targets [CoreV2 1996ab2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394). Only the host needs it. Keep a stock DLL folder for rollback.
 
 **Windows** — Install Git, Python 3, Visual Studio 2022 with Desktop development with C++, MSVC v143 and the Windows 10 SDK. In PowerShell from the checkout run:
 
 ```powershell
-py -3 prepare-bots.py
+py -3 prepare-bots.py --classic
 Start-Process .\bot-build\src\Core.sln
 ```
 
@@ -106,7 +108,7 @@ Build **Release | x64**. Select `bot-build\src\x64\Release` as the local DLL fol
 **Linux** — Use the same Windows output under Proton, or cross-compile the server with Clang and lld-link (original host used LLVM 21.1.8). Supply a licensed x64 MSVC/Windows SDK tree in xwin splat layout under `bot-build/sdk`, with `crt/include`, `crt/lib/x86_64`, `sdk/include/{ucrt,shared,um,winrt}` and `sdk/lib/{um,ucrt}/x86_64`.
 
 ```sh
-python3 prepare-bots.py
+python3 prepare-bots.py --classic
 (cd bot-build && KTB_JOBS=4 python3 build.py)
 mkdir -p compat/pfx/drive_c/KTB
 cp bot-build/Core.dll compat/pfx/drive_c/KTB/

@@ -12,7 +12,7 @@ const catalog=__CATALOG__, el=id=>document.getElementById(id),gb=n=>(n/1e9).toFi
 let samples={},rates={}
 let tab=1,states={},pending='',notice='',last='',busy=false
 function button(label,fn,cls=''){let b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=fn;return b}
-for(let s=1;s<=10;s++)el('nav').append(button('S'+season(s),()=>{tab=s;draw()}))
+for(const s of new Set(catalog.map(b=>b.s)))el('nav').append(button('S'+season(s),()=>{tab=s;draw()}))
 el('libraryBtn').onclick=()=>{tab=tab?0:1;draw()}
 async function act(r,a){
  if(a==='delete'&&!confirm('Permanently remove '+r.v+' (CL-'+r.id+') and its download data?'))return

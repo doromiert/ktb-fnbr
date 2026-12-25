@@ -1,4 +1,3 @@
-const url='http://127.0.0.1:5595/admin/api/settings'
 const fields={forcePlayerAIs:null,count:[0,300],level:[1,10],botFightChance:[0,100],startingHealth:[1,100],startingShield:[0,100],fillPlayerTeams:null,eliminationsCountForQuests:null}
 function select(data){
  const result={}
@@ -21,7 +20,8 @@ async function localLimit(file){
   return /^(10[1-9]|1[1-9][0-9]|2[0-9]{2}|300)$/.test(value)?Number(value):100
  }catch(e){if(e.code==='ENOENT')return 100;throw e}
 }
-async function match(data,request=fetch,directory){
+async function match(data,request=fetch,directory,port=5595){
+ const url='http://127.0.0.1:'+port+'/admin/api/settings'
  const file=directory&&path.join(directory,'KtbMatchSize.txt')
  const call=async payload=>{
   const response=await request(url,{redirect:'error',signal:AbortSignal.timeout(6000),

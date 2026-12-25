@@ -41,9 +41,8 @@ async function diskSize(dir){
  return bytes
 }
 ipcMain.handle('bytes',async(_,id)=>{
- if(!require('../catalog.json').some(b=>b.id===id))return null
- const base=process.env.KTB_HOME||path.join(app.getPath('home'),'Games','Fortnite-S1')
- return diskSize(path.join(base,'builds','CL-'+id)).catch(()=>null)
+ const dir=await require('./core.cjs').buildFolder(id).catch(()=>null)
+ return dir?diskSize(dir).catch(()=>null):null
 })
 let win
 app.whenReady().then(()=>{
@@ -71,10 +70,7 @@ app.whenReady().then(()=>{
  const base=process.env.KTB_HOME||path.join(app.getPath('home'),'Games','Fortnite-S1')
  const installer=require('./transfers.cjs')
  const transfers=installer.attach(win,base)
- ipcMain.handle('library',async()=>{
-  const builds=require('../catalog.json').map(({s,id,v,size})=>({s,id,v,size}))
-  return Promise.all(builds.map(async b=>Object.assign(b,await installer.inspect(base,b))))
- })
+ ipcMain.handle('library',()=>require('./runtimes.cjs').library(base,installer.inspect))
  require('./core.cjs')(win,protonPaths,transfers)
  win.loadFile(path.join(__dirname,'index.html'))
 })

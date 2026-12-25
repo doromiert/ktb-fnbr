@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
-h=src/FortniteGame/Source/FortniteGame/Public/Athena/AI/CoreAthenaBotController.h
+f=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+h=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame/Public/Athena/AI/CoreAthenaBotController.h
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 {
@@ -11,7 +11,8 @@ cat <<'CPP'
 #include <cstdint>
 struct FVector { float X,Y,Z; FVector(float x=0,float y=0,float z=0):X(x),Y(y),Z(z){} };
 CPP
-sed -n '/^static constexpr float RoomSweep(/,/^struct FBotExchange/p' "$f" | sed '$d'
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
 sed -n '/^enum class ECoreOrientedConstructionBuildingType/,/^};/p; /^struct FCoreAthenaBotBuildDescriptor$/,/^};/p' "$h"
 sed -n '/^static void GridAxis(/,/^}/p; /^static bool IsWallPiece(/,/^}/p; /^static int32_t PieceAxisOffset(/,/^}/p' "$f"
 cat <<'CPP'

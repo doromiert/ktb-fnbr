@@ -74,7 +74,7 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
  // Only schedule useful work. A very large preference must never allocate
  // an array or a thread per requested connection for a small download.
  const remaining=b.size-bytes
- if(checkSpace)await space(p.dirname(file),remaining+256*1024**2)
+ if(checkSpace)await space(p.dirname(file),remaining+(b.expanded||0)+256*1024**2)
  let count=Math.min(connections,Math.ceil(remaining/2**20))
  const parts=[]
  const output=await fs.open(file,size?'r+':'w+',0o600)
@@ -196,14 +196,14 @@ function safeEntry(name){
  return name.split(/[\\/]/).every(part=>part&&!/[. ]$|[:\x00-\x1f]/.test(part)&&
   !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part))
 }
-async function unpack(tool,archive,work,signal,report){
- // Inspect the verified 7z before writing anything. Reject links, streams,
+async function unpack(tool,archive,work,signal,report,format='7z'){
+ // Inspect the verified archive before writing anything. Reject links, streams,
  // device names, absolute paths and traversal on both host filesystems.
  for(const listing of [true,false]){
   signal.throwIfAborted()
   report({phase:listing?'Checking archive':'Extracting'})
   const args=listing?['l','-ba','-slt']:['x','-y','-mmt=4','-snl-','-snh-','-sns-','-bsp1','-bso0']
-  const child=spawn(tool,[...args,'-t7z','-sccUTF-8','--',archive],{cwd:work,windowsHide:true,stdio:['ignore','pipe','ignore']})
+  const child=spawn(tool,[...args,'-t'+format,'-sccUTF-8','--',archive],{cwd:work,windowsHide:true,stdio:['ignore','pipe','ignore']})
   const done=new Promise(resolve=>{
    child.once('error',()=>resolve(-1))
    child.once('close',resolve)
@@ -212,7 +212,9 @@ async function unpack(tool,archive,work,signal,report){
   signal.addEventListener('abort',kill,{once:true})
   let bytes=0,files=0,last=0
   try{
-   for await(const line of createInterface({input:child.stdout})){
+   // 7-Zip overwrites the percentage with backspaces, without line breaks.
+   let tail=''
+   for await(const line of listing?createInterface({input:child.stdout}):child.stdout){
     if(listing){
      if(line.startsWith('Path = ')){
       if(!safeEntry(line.slice(7)))throw Error('Unsafe path in archive.')
@@ -222,8 +224,10 @@ async function unpack(tool,archive,work,signal,report){
       throw Error('Links and encrypted entries are unsupported.')
      if(/^Size = \d+$/.test(line))bytes+=Number(line.slice(7))
     }else{
-     const match=line.match(/(\d+)%/)
-     if(match&&Date.now()-last>250){report({phase:'Extracting · '+match[1]+'%'});last=Date.now()}
+     const chunk=tail+line.toString()
+     const match=[...chunk.matchAll(/(?:^|[\s\x08])(\d{1,3})%/g)].at(-1)
+     tail=chunk.slice(-4).split('%').at(-1)
+     if(match&&Date.now()-last>250){report({phase:'Extracting',percent:Number(match[1])});last=Date.now()}
     }
    }
    const code=await done
@@ -289,7 +293,7 @@ async function install({root,b,op,tool,signal,report,request,connections=8,idle=
   await verify(file,b,signal,report)
   const work=await fs.mkdtemp(p.join(builds,'.ktb-'+key+'-'))
   try{
-   await unpack(tool,file,work,signal,report)
+   await unpack(tool,file,work,signal,report,/\.zip$/i.test(b.url)?'zip':'7z')
    report({phase:'Checking game files'})
    const found=await findGame(work,signal)
    if(found.length!==1)throw Error('Expected one game folder containing Engine and FortniteGame.')

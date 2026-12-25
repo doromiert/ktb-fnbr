@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.10
+# KTB desktop · beta-1.11
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -6,11 +6,20 @@ Arrow keys or the D-pad move across seasons. Enter or A opens Play or Download. 
 
 On Windows, drag the KTB header to move the window or double-click it to maximize and restore. The buttons on the right minimize, maximize or restore, and close the launcher.
 
+## Chapter support
+
+* **Season 3 Remix** uses v3.6 (CL-4019403) and its own client settings. Launch it from **KTB Remix**. The regular Season 3 card still launches stock play.
+* **Chapter 2 with KTB bots** supports 26 specific builds from 11.00 through 14.00. Download the build, then select **Set up → Install runtime** on Windows or Linux. KTB verifies the chapter bundle and installs it under `runtimes/core-chapters` in the KTB root. This leaves Chapter 1 and its settings in place. If setup reports a pre-existing, incomplete bundle, close the chapter session and move that directory aside before retrying.
+* **Radarnite** marks builds handled by the optional [Radarnite launcher](https://github.com/Radarnite/radarnite-launcher). Install it in the default Windows location, inside the KTB Proton prefix on Linux. In Radarnite select the folder containing the `CL-<number>` directories, then use **Check again** in KTB. The external launcher supplies its own server and bots. KTB bot options do not apply. Builds from 16 through 19 are experimental. Disable BotsAI in Radarnite for 17.50.
+* **Install only** means KTB can manage the files but has no matching session host. For local builds choose **Add local build** and select the directory containing both `Engine` and `FortniteGame`. Removing a local reference keeps the original files.
+
+KTB selects the runtime by changelist. Two builds with the same version label can need different hosts. The chapter add-on contains the host, server, client components and local backend. It contains no game installation. For source builds see [chapter runtime](../patches/README.md#chapter-runtime).
+
 ## Playing a match
 
 On Windows, download a build and press **Play**. On Linux, run the initial Core setup and register your builds first. KTB uses the selected build, account and hosting settings. The local Battle Royale slot starts before Save the World. On a backend that lists sessions, the launcher waits for the slot to register before opening the client. A stalled first boot gets one early retry after 60 seconds with Core’s default timeout. A remote connection or disabled hosting skips this wait. The footer shows startup progress.
 
-**Stop** appears on the active season when the beta session host is running. It closes the local client after confirmation. The host stays alive while other players finish. Sessions started with an older host need to be relaunched once before the card can control them.
+**Stop** appears on the active season when the beta session host is running. It closes the local client after confirmation. The card shows **Closing** while the game exits and **Hosting** if the server still lists players. Other builds show **Wait** until the host exits. Sessions started with an older host need to be relaunched once before the card can control them.
 
 New local backends started by KTB use a **0-second queue gather time**. A ready server can assign the first party immediately. Join the same party before queuing with friends, or add a delay to let separate parties queue together. Server startup, travel and island warmup still take time.
 
@@ -70,7 +79,33 @@ npm ci --prefix desktop/packaging --ignore-scripts
 npm --prefix desktop run test:package
 ```
 
-For direct Play on Linux and Windows, install the .NET 10 SDK, Git, Bash and tar. Build the Windows session host first with `bash desktop/build-host.sh`. This compiles the hosting library at the pinned upstream revision and places the standalone helper and its license in `desktop/local/host/`. The Linux and Windows packagers include the pair when available. Set `KTB_REQUIRE_HOST=1` to fail a build if the helper is missing. Without it, the launcher can still manage an existing installation. No game, accounts, private fonts, logs or backend installation ship in these packages.
+For direct Play on Linux and Windows, install the .NET 10 SDK, Git, Bash and tar. Build the Windows session host first with `bash desktop/build-host.sh`. This compiles the hosting library at the pinned upstream revision and places the standalone helper and its license in `desktop/local/host/`. The Linux and Windows packagers include the helper, license and any bundled `KtbRemix.dll`. Remix uses that client for Season 3 v3.6 (CL-4019403) only and keeps the configured Core server and redirect. The stock client remains available through the regular Season 3 card. Set `KTB_REQUIRE_HOST=1` to fail a build if the helper is missing. Without it, the launcher can still manage an existing installation. No game, accounts, private fonts, logs or backend installation ship in these packages.
+
+To include Remix, build its client before packaging. The build uses Python 3.12 or newer and Git. On Windows, run `python remix/build.py` from a Visual Studio 2022 developer prompt with MSBuild, the v143 C++ tools and a Windows SDK. On Linux, put `clang` and `lld-link` on PATH and run `python3 remix/build.py --sdk /path/to/xwin` with an x64 xwin SDK containing `crt/` and `sdk/`.
+
+The script stages the pinned [CoreV2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394) and [MinHook](https://github.com/TsudaKageyu/minhook/tree/8af6b4acae5a9388fd742b56fa79ece89d96f823) commits in a temporary directory, then applies the files in `remix/`. For an offline build, pass `--source /path/to/CoreV2` with the MinHook submodule initialized. Only committed files at those revisions enter the build. Use `--check` to verify staging without compiling or writing outputs. By default the script writes `KtbRemix.dll` and `KtbRemix.NOTICES.txt` together in `desktop/local/host/`. Use `--out /path/to/KtbRemix.dll` for a separate output directory. Both files ship together on Windows and Linux.
+
+### Trying Season 3 Remix
+
+Select **KTB Remix → Season 3 v3.6**. Download installs the required build if it is missing. **Manage** opens the same build settings as the regular Season 3 card. **Play** applies the Remix client for that session. Launch from **Chapter 1** for the original client.
+
+Run by Default follows your existing sprint binding. Hold it to walk and release it to run. With Toggle Sprint enabled, press it once to walk and again to run. Your keys and game settings stay unchanged.
+
+Remix uses the ground-loot outline colors and sweep brightness recorded in Season 2 v1.11 (CL-3807424). Newly dropped weapons and consumables get their colors as they appear, including during inventory swaps. The grid keeps its color while the item flies into the backpack. Inventory swatches and item rarity stay unchanged.
+
+For the nearest 24 weapon and consumable pickups within 32 m, Remix draws the native long-distance flare at half brightness behind the grid. The flare faces the camera and fades smoothly to zero at its outer edge. It stays at the item's depth so the player and nearby walls can block it. The item keeps its normal spin, and the original grid still fades to the distant flare between 68 and 80 m.
+
+On the bus and during the high part of a dive, the camera brings the far blur closer and suppresses the extra outline pass. The normal ground settings return as you descend.
+
+At the Tilted Towers underpass, the upper road slab casts a black rectangle onto itself. Remix excludes that one instance from distance-field lighting. Normal shadows and the lower road stay unchanged.
+
+**Requeue** appears to the right of **Return to Lobby** after elimination. Core can otherwise send an early solo requeue back to the same match for up to two minutes. KTB loads `desktop/backend-requeue.cjs` when it starts a managed or folder backend for Remix, or starts the local Linux backend service. The adapter targets Core-Backend `35ae56f` and skips the old assignment only for solo players in v3.6 outside custom matches. It leaves installed backend files intact.
+
+KTB leaves independently running servers alone. To enable the same handling on a separate Core host, run `node --require /path/to/desktop/backend-requeue.cjs src/main.js --data /path/to/data` from the Core-Backend directory with your usual data path. The startup log reports whether KTB recognized the matchmaking service.
+
+To check the portable behavior tests from the project root, run `c++ -std=c++20 -Wall -Wextra -Werror -fsyntax-only remix/tests/*.cpp`. These tests use compile-time assertions. In-game verification still requires the matching client and a private match.
+
+### Package formats
 
 For the Windows server, run `./desktop/build-bots.ps1` from a clean checkout in a Visual Studio 2022 developer PowerShell with Python 3, Git, MSVC v143 and the Windows SDK installed. It builds the pinned CoreV2 checkout with KTB’s patch. Set `KTB_REQUIRE_BOTS=1` and `KTB_REQUIRE_HOST=1` for Windows releases. Distribute the corresponding patched source and licenses with the build.
 
@@ -84,9 +119,9 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.6 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.6/KTB-0.1.0-beta.1.6-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. ZenOS users can use the companion `ktb.zpkg` recipe from the same release.
+The [beta-1.11 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.11/KTB-0.1.0-beta.1.11-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. ZenOS users can use the companion `ktb.zpkg` recipe from the same release.
 
-From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. Only KtbHost.exe and its license enter the package from that directory.
+From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. The package accepts only `KtbHost.exe`, `LICENSE` and the optional Remix client and notices from that directory.
 
 ```sh
 bash desktop/build-host.sh
@@ -94,9 +129,9 @@ KTB_HOST_DIR="$PWD/desktop/local/host" nix build .#ktb --impure --no-write-lock-
 ./result/bin/ktb --fullscreen
 ```
 
-The desktop GitHub Actions workflow runs on manual dispatch, `desktop-v*` tags and relevant pull requests. It compiles the Windows helper on Linux, builds the Nix package and uploads native desktop packages as workflow artifacts. It does not create GitHub Releases. Each package stages the runtime at `app/desktop` beside its parent catalog, Python modules and launch helper. Keeping them unpacked lets Python, Bash and Proton access regular files.
+The desktop GitHub Actions workflow runs on manual dispatch, `desktop-v*` tags and relevant pull requests. It compiles the session host on Linux and the Remix client on Windows, checks both in the Linux, Windows and Nix packages, and uploads the desktop packages as workflow artifacts. It does not create GitHub Releases. Each package stages the runtime at `app/desktop` beside its parent catalog, Python modules and launch helper. Keeping them unpacked lets Python, Bash and Proton access regular files.
 
-To test Battle Royale startup order on Linux without launching a game, point `KTB_LAUNCHER_SRC` at a Core Launcher checkout containing the pinned revision and run `desktop/tests/server-order` with the .NET 10 SDK.
+To test Battle Royale startup order and Remix client selection on Linux without launching a game, point `KTB_LAUNCHER_SRC` at a Core Launcher checkout containing the pinned revision and run `desktop/tests/server-order` with the .NET 10 SDK.
 
 ## Elimination map
 
@@ -108,6 +143,6 @@ The local background in `local/athena.jpg` is the [archived Chapter 1 Season 3 m
 
 Standalone AppImages, portable Windows executables and macOS apps check for new [KTB releases](https://github.com/doromiert/ktb-fnbr/releases) in the background on startup. A beta can see newer betas and stable releases. Stable builds skip prereleases. **Settings → Check for updates** repeats the check. **View release** opens the tagged release in your browser. **Later** dismisses the prompt for this launch. KTB never installs updates automatically.
 
-ZenPkgs, Nix, source checkouts and extracted Linux packages such as AUR repacks leave updates to the package manager. They omit the check and its Settings button. Standalone builds use the version in `desktop/package.json`. Tags can use `beta-1.6` for `0.1.0-beta.1.6`, `beta-2` for `0.1.0-beta.2`, `v0.1.0`, or `desktop-v0.1.0`. Bump the package version before packaging a new release.
+ZenPkgs, Nix, source checkouts and extracted Linux packages such as AUR repacks leave updates to the package manager. They omit the check and its Settings button. Standalone builds use the version in `desktop/package.json`. Tags can use `beta-1.11` for `0.1.0-beta.1.6`, `beta-2` for `0.1.0-beta.2`, `v0.1.0`, or `desktop-v0.1.0`. Bump the package version before packaging a new release.
 
 Packagers distributing a standalone binary through a repository should set `KTB_MANAGED=1` during the Electron Builder step or in the launch environment. This also covers package managers that install a portable file in a user directory where it looks identical to a manual download.

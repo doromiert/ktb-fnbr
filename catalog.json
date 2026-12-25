@@ -74,7 +74,7 @@
   {
     "s": 2,
     "id": "3847564",
-    "v": "2.2.0",
+    "v": "2.3.0",
     "url": "https://archive.org/download/fn-v2-archive/builds/2.2.0-Cert-CL-3847564.7z",
     "size": 6735063032,
     "sha1": "9f34475a06bd2ec3cfd30c36c711610a505306ab"
@@ -622,5 +622,1567 @@
     "url": "https://archive.org/download/fn-v10-archive/builds/10.40-CL-9380822.7z",
     "size": 22790897720,
     "sha1": "d3584b1b2527d202fbddb0c17ba85e3d1a02ebce"
+  },
+  {
+    "s": 11,
+    "id": "9562734",
+    "v": "11.00",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.00-CL-9562734.7z",
+    "size": 24668685189,
+    "sha1": "4b351bd7b3cbe0e3fef80829eb59467e914467de",
+    "runtime": "core",
+    "expanded": 69423185931
+  },
+  {
+    "s": 11,
+    "id": "9603448",
+    "v": "11.00",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.00-CL-9603448.7z",
+    "size": 24644639679,
+    "sha1": "3ab147ab3ff784c67544553614f19d09979ccca7",
+    "runtime": "core",
+    "expanded": 69412143516
+  },
+  {
+    "s": 11,
+    "id": "9728272",
+    "v": "11.01",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.01-CL-9728272.7z",
+    "size": 25320482023,
+    "sha1": "2190cb726cfa92171784e59c7b30948b528615c5",
+    "runtime": "core",
+    "expanded": 70870137705
+  },
+  {
+    "s": 11,
+    "id": "9901083",
+    "v": "11.10",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.10-CL-9901083.7z",
+    "size": 26129018957,
+    "sha1": "160adbcb43f3bd79901735834ff20c0eadd11235",
+    "runtime": "core",
+    "expanded": 73326255086
+  },
+  {
+    "s": 11,
+    "id": "10082788",
+    "v": "11.11",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.11-CL-10082788.7z",
+    "size": 26008665623,
+    "sha1": "c427046b036c5c84e741f5befd587c76ffa92706",
+    "runtime": "core",
+    "expanded": 73108184838
+  },
+  {
+    "s": 11,
+    "id": "10297577",
+    "v": "11.20",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.20-CL-10297577.7z",
+    "size": 26570912560,
+    "sha1": "0b91083a97d503962656ffbd7cf12a2059623345",
+    "runtime": "core",
+    "expanded": 75180171451
+  },
+  {
+    "s": 11,
+    "id": "10481509",
+    "v": "11.21",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.21-CL-10481509.7z",
+    "size": 26561888407,
+    "sha1": "6282b17a8bf8d2a52fd8348357b50c718a758129",
+    "runtime": "core",
+    "expanded": 75227952454
+  },
+  {
+    "s": 11,
+    "id": "10708866",
+    "v": "11.30",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.30-CL-10708866.7z",
+    "size": 28776795075,
+    "sha1": "595d68f64c356e150172f564fa3884f111dfaaa4",
+    "runtime": "core",
+    "expanded": 79710775143
+  },
+  {
+    "s": 11,
+    "id": "10800459",
+    "v": "11.31",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.31-CL-10800459.7z",
+    "size": 28666306237,
+    "sha1": "295e7952fc6f97af37f01e1a0c184901c2982179",
+    "runtime": "core",
+    "expanded": 79679606568
+  },
+  {
+    "s": 11,
+    "id": "11039906",
+    "v": "11.40",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.40-CL-11039906.7z",
+    "size": 28515722548,
+    "sha1": "7f84e554014155df41f8657c35547c1b53bc508b",
+    "runtime": "core",
+    "expanded": 80495900031
+  },
+  {
+    "s": 11,
+    "id": "11265652",
+    "v": "11.50",
+    "url": "https://archive.org/download/fn-v11-archive/builds/11.50-CL-11265652.7z",
+    "size": 28626493358,
+    "sha1": "e2cee8ab2a9f1f1a5fca9eaa3064f8b7b76d099c",
+    "runtime": "core",
+    "expanded": 81157142238
+  },
+  {
+    "s": 12,
+    "id": "11556442",
+    "v": "12.00",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.00-CL-11556442.7z",
+    "size": 26536948355,
+    "sha1": "c1678fa7e986e3174ff649b956f94ea57e1c47e7",
+    "runtime": "core",
+    "expanded": 76561686212
+  },
+  {
+    "s": 12,
+    "id": "11883027",
+    "v": "12.10",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.10-CL-11883027.7z",
+    "size": 30155061534,
+    "sha1": "632f99ea7d0fb3497a8cb0dba6b898a7d621280f",
+    "runtime": "core",
+    "expanded": 85857667316
+  },
+  {
+    "s": 12,
+    "id": "12170032",
+    "v": "12.20",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.20-CL-12170032.7z",
+    "size": 30500309412,
+    "sha1": "81f717af86bb5fd6084d661846af0e1fedc706f3",
+    "runtime": "radarnite",
+    "expanded": 86637318934
+  },
+  {
+    "s": 12,
+    "id": "12353830",
+    "v": "12.21",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.21-CL-12353830.7z",
+    "size": 28431830659,
+    "sha1": "576ab6425f8c5a0dba2fa50ad50ece06824eb2ee",
+    "runtime": "core",
+    "expanded": 83894350231
+  },
+  {
+    "s": 12,
+    "id": "12493283",
+    "v": "12.30",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.30-CL-12493283.7z",
+    "size": 26921575605,
+    "sha1": "73d5e9581735067c30d900e096fd8a5677377a5b",
+    "runtime": "core",
+    "expanded": 78705858098
+  },
+  {
+    "s": 12,
+    "id": "12624643",
+    "v": "12.30",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.30-CL-12624643.7z",
+    "size": 30948504823,
+    "sha1": "446002a52486733a4871ee4def38711c4eb3858a",
+    "runtime": "core",
+    "expanded": 87806732275
+  },
+  {
+    "s": 12,
+    "id": "12837456",
+    "v": "12.40",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.40-CL-12837456.7z",
+    "size": 30993238937,
+    "sha1": "9143d4d5af957fc66c85df4bedd24bff93d5dca0",
+    "runtime": "core",
+    "expanded": 88404349825
+  },
+  {
+    "s": 12,
+    "id": "12905909",
+    "v": "12.41",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.41-CL-12905909.7z",
+    "size": 31702293384,
+    "sha1": "dc5a36e9a6cc977178a51e0d6156c9344f20b663",
+    "runtime": "core",
+    "expanded": 89698972585
+  },
+  {
+    "s": 12,
+    "id": "13137020",
+    "v": "12.50",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.50-CL-13137020.7z",
+    "size": 31548026960,
+    "sha1": "b0808150ee7b1369f53882af9d1816ea5152d563",
+    "runtime": "core",
+    "expanded": 90172807372
+  },
+  {
+    "s": 12,
+    "id": "13315662",
+    "v": "12.60",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.60-CL-13315662.7z",
+    "size": 31967582365,
+    "sha1": "40cdee3600f2e6a73365c9563e4ad91f1c76daf6",
+    "runtime": "core",
+    "expanded": 91609651857
+  },
+  {
+    "s": 12,
+    "id": "13498980",
+    "v": "12.61",
+    "url": "https://archive.org/download/fn-v12-archive/builds/12.61-CL-13498980.7z",
+    "size": 31953387610,
+    "sha1": "22fe85772d674f7cf5dd2d5189370c57562fdebd",
+    "runtime": "core",
+    "expanded": 91097814254
+  },
+  {
+    "s": 13,
+    "id": "13649278",
+    "v": "13.00",
+    "url": "https://archive.org/download/fn-v13-archive/builds/13.00-CL-13649278.7z",
+    "size": 32860391757,
+    "sha1": "80a235d4a40808bc107397a030c478eefd26811d",
+    "runtime": "core",
+    "expanded": 93780403645
+  },
+  {
+    "s": 13,
+    "id": "13777676",
+    "v": "13.20",
+    "url": "https://archive.org/download/fn-v13-archive/builds/13.20-CL-13777676.7z",
+    "size": 33877977779,
+    "sha1": "6bd098b4062c7a0a74b63e98cbdbbf2f03578757",
+    "runtime": "core",
+    "expanded": 96325051358
+  },
+  {
+    "s": 13,
+    "id": "13884634",
+    "v": "13.30",
+    "url": "https://archive.org/download/fn-v13-archive/builds/13.30-CL-13884634.7z",
+    "size": 34278204334,
+    "sha1": "97ee3cf87bdd20f10f5160c68fc9183b3cd5dd03",
+    "runtime": "core",
+    "expanded": 97161161829
+  },
+  {
+    "s": 13,
+    "id": "14113327",
+    "v": "13.40",
+    "url": "https://archive.org/download/fn-v13-archive/builds/13.40-CL-14113327.7z",
+    "size": 35010195408,
+    "sha1": "5e34b28422e5405cb08d7db6162d442fc735d365",
+    "runtime": "core",
+    "expanded": 99521161875
+  },
+  {
+    "s": 14,
+    "id": "14211474",
+    "v": "14.00",
+    "url": "https://archive.org/download/fn-v14-archive/builds/14.00-CL-14211474.7z",
+    "size": 36674552390,
+    "sha1": "af1c245746648f3e0f68b332b20fb84e3938455b",
+    "runtime": "core",
+    "expanded": 102363121489
+  },
+  {
+    "s": 14,
+    "id": "14312695",
+    "v": "14.10",
+    "url": "https://archive.org/download/fn-v14-archive/builds/14.10-CL-14312695.7z",
+    "size": 37024102199,
+    "sha1": "26abb0be23f92d738f1bbde93fcf8f5fb6c3d1b9",
+    "runtime": "radarnite",
+    "expanded": 103608577940
+  },
+  {
+    "s": 14,
+    "id": "14354056",
+    "v": "14.20",
+    "url": "https://archive.org/download/fn-v14-archive/builds/14.20-CL-14354056.7z",
+    "size": 37445553358,
+    "sha1": "0e210586470af3b54db7342944b87d42aa37df05",
+    "runtime": "radarnite",
+    "expanded": 104581062762
+  },
+  {
+    "s": 14,
+    "id": "14456520",
+    "v": "14.30",
+    "url": "https://archive.org/download/fn-v14-archive/builds/14.30-CL-14456520.7z",
+    "size": 37552044295,
+    "sha1": "4731ea08f1e0611766485670bcaea5459e3840c1",
+    "runtime": "radarnite",
+    "expanded": 104813201553
+  },
+  {
+    "s": 14,
+    "id": "14550713",
+    "v": "14.40",
+    "url": "https://archive.org/download/fn-v14-archive/builds/14.40-CL-14550713.7z",
+    "size": 28407900719,
+    "sha1": "05043140d5dae4cd3b2928fddcec2782ea4f1d70",
+    "runtime": "radarnite",
+    "expanded": 33874927954
+  },
+  {
+    "s": 14,
+    "id": "14643651",
+    "v": "14.50",
+    "url": "https://archive.org/download/fn-v14-archive/builds/14.50-CL-14643651.7z",
+    "size": 28769340159,
+    "sha1": "ea1292afd201bbf844fbbbd55b361c8041a05803",
+    "runtime": "radarnite",
+    "expanded": 34292417581
+  },
+  {
+    "s": 14,
+    "id": "14786821",
+    "v": "14.60",
+    "url": "https://archive.org/download/fn-v14-archive/builds/14.60-CL-14786821.7z",
+    "size": 30100476531,
+    "sha1": "72dffaa82f5128f9bc5c9e754489df808ddd7e14",
+    "runtime": "radarnite",
+    "expanded": 35796609482
+  },
+  {
+    "s": 15,
+    "id": "14835335",
+    "v": "15.00",
+    "url": "https://archive.org/download/fn-v15-archive/builds/15.00-CL-14835335.7z",
+    "size": 30293312103,
+    "sha1": "f26fb6f799b8cdb95a18507a289e1d7e7ed724f2",
+    "runtime": "radarnite",
+    "expanded": 36200217820
+  },
+  {
+    "s": 15,
+    "id": "14937640",
+    "v": "15.10",
+    "url": "https://archive.org/download/fn-v15-archive/builds/15.10-CL-14937640.7z",
+    "size": 28308118960,
+    "sha1": "b1226ed9932c221caffd71bdb6dde5b6973f3bf5",
+    "runtime": "radarnite",
+    "expanded": 33871859646
+  },
+  {
+    "s": 15,
+    "id": "15014719",
+    "v": "15.10",
+    "url": "https://archive.org/download/fn-v15-archive/builds/15.10-CL-15014719.7z",
+    "size": 16479191660,
+    "sha1": "3abe2de486405490eb5eb85cca6cf0e7da6a9c9a",
+    "runtime": "radarnite",
+    "expanded": 21049515056
+  },
+  {
+    "s": 15,
+    "id": "15070882",
+    "v": "15.20",
+    "url": "https://archive.org/download/fn-v15-archive/builds/15.20-CL-15070882.7z",
+    "size": 30962305315,
+    "sha1": "134f0174b93b881f70ace690abc5a90358e1b4e6",
+    "runtime": "radarnite",
+    "expanded": 37197830862
+  },
+  {
+    "s": 15,
+    "id": "15083856",
+    "v": "15.21",
+    "url": "https://archive.org/download/fn-v15-archive/builds/15.21-CL-15083856.7z",
+    "size": 30915488358,
+    "sha1": "99f76f468885d5b991d49ecee32f3c561774c4e7",
+    "runtime": "radarnite",
+    "expanded": 37143492762
+  },
+  {
+    "s": 15,
+    "id": "15341163",
+    "v": "15.30",
+    "url": "https://archive.org/download/fn-v15-archive/builds/15.30-CL-15341163.7z",
+    "size": 30906906774,
+    "sha1": "e0c521ea3a5e19a97f8dc77468b5f97fa3b2bb69",
+    "runtime": "radarnite",
+    "expanded": 37191816544
+  },
+  {
+    "s": 15,
+    "id": "15526472",
+    "v": "15.50",
+    "url": "https://archive.org/download/fn-v15-archive/builds/15.50-CL-15526472.7z",
+    "size": 31247590105,
+    "sha1": "c035b8665b1f712bf4cfe5c96a489ec0ec463382",
+    "runtime": "radarnite",
+    "expanded": 37528653666
+  },
+  {
+    "s": 16,
+    "id": "15685441",
+    "v": "16.00",
+    "url": "https://archive.org/download/fn-v16-archive/builds/16.00-CL-15685441.7z",
+    "size": 32285717194,
+    "sha1": "a4a2a58e40654dcb76a019a97e5788d889af309c",
+    "runtime": "radarnite",
+    "expanded": 38851202614
+  },
+  {
+    "s": 16,
+    "id": "15913292",
+    "v": "16.10",
+    "url": "https://archive.org/download/fn-v16-archive/builds/16.10-CL-15913292.7z",
+    "size": 17642867158,
+    "sha1": "e4fd04fb43b0eb71a3f65af34b3ed9b8d4251a66",
+    "runtime": "radarnite",
+    "expanded": 22578370898
+  },
+  {
+    "s": 16,
+    "id": "15987165",
+    "v": "16.20",
+    "url": "https://archive.org/download/fn-v16-archive/builds/16.20-CL-15987165.7z",
+    "size": 32954832043,
+    "sha1": "70e88784591e976ca3c39b340e009231287ae5e4",
+    "runtime": "radarnite",
+    "expanded": 39595056440
+  },
+  {
+    "s": 16,
+    "id": "16163563",
+    "v": "16.30",
+    "url": "https://archive.org/download/fn-v16-archive/builds/16.30-CL-16163563.7z",
+    "size": 33390364171,
+    "sha1": "4c87fa8f2e277df9d766194d0b20a5473ab7783a",
+    "runtime": "radarnite",
+    "expanded": 40145908510
+  },
+  {
+    "s": 16,
+    "id": "16218553",
+    "v": "16.40",
+    "url": "https://archive.org/download/fn-v16-archive/builds/16.40-CL-16218553.7z",
+    "size": 33711033845,
+    "sha1": "3d4efa6bc7e4a40d87c60350043777e6c06863a1",
+    "runtime": "radarnite",
+    "expanded": 40516334731
+  },
+  {
+    "s": 16,
+    "id": "16432754",
+    "v": "16.50",
+    "url": "https://archive.org/download/fn-v16-archive/builds/16.50-CL-16432754.7z",
+    "size": 33969109823,
+    "sha1": "eb3c270488166b5052b55aeb23b70789ed08ee3d",
+    "runtime": "radarnite",
+    "expanded": 40819973343
+  },
+  {
+    "s": 16,
+    "id": "16469788",
+    "v": "16.50",
+    "url": "https://archive.org/download/fn-v16-archive/builds/16.50-CL-16469788.7z",
+    "size": 33969020701,
+    "sha1": "e58b3c8c5c036b3dfd14a04ce7a65745c4cd33bb",
+    "runtime": "radarnite",
+    "expanded": 40820030984
+  },
+  {
+    "s": 17,
+    "id": "16593740",
+    "v": "17.00",
+    "url": "https://archive.org/download/fn-v17-archive/builds/17.00-CL-16593740.7z",
+    "size": 29803805529,
+    "sha1": "ec4281c12ae873f40cd425f5fe61ff3734cff3df",
+    "runtime": "radarnite",
+    "expanded": 35870454410
+  },
+  {
+    "s": 17,
+    "id": "16745144",
+    "v": "17.10",
+    "url": "https://archive.org/download/fn-v17-archive/builds/17.10-CL-16745144.7z",
+    "size": 30566684476,
+    "sha1": "a72d6be24af16161507f6886b876d6d77159c49a",
+    "runtime": "radarnite",
+    "expanded": 36738057214
+  },
+  {
+    "s": 17,
+    "id": "16868155",
+    "v": "17.20",
+    "url": "https://archive.org/download/fn-v17-archive/builds/17.20-CL-16868155.7z",
+    "size": 30829429183,
+    "sha1": "a3a134331a4d896348340e401a70d408687d6fe5",
+    "runtime": "radarnite",
+    "expanded": 37191535955
+  },
+  {
+    "s": 17,
+    "id": "16967001",
+    "v": "17.21",
+    "url": "https://archive.org/download/fn-v17-archive/17.21-CL-16967001.7z",
+    "size": 30893875564,
+    "sha1": "f6bff60ea20b3140b4e9e9c4d2898fa3f0b62272",
+    "runtime": "radarnite",
+    "expanded": 37264256603
+  },
+  {
+    "s": 17,
+    "id": "17004569",
+    "v": "17.30",
+    "url": "https://archive.org/download/fn-v17-archive/builds/17.30-CL-17004569.7z",
+    "size": 36427302369,
+    "sha1": "fb95572845286eac1dd4f32e433a5c04fc30262c",
+    "runtime": "radarnite",
+    "expanded": 43952358764
+  },
+  {
+    "s": 17,
+    "id": "17269705",
+    "v": "17.40",
+    "url": "https://archive.org/download/fn-v17-archive/builds/17.40-CL-17269705.7z",
+    "size": 31977035166,
+    "sha1": "8edf4f97d33238c5ea20728f7c6f64f75a432630",
+    "runtime": "radarnite",
+    "expanded": 38506161695
+  },
+  {
+    "s": 17,
+    "id": "17388565",
+    "v": "17.50",
+    "url": "https://archive.org/download/fn-v17-archive/builds/17.50-CL-17388565.7z",
+    "size": 37109957370,
+    "sha1": "02ef3c1b4d0c5f33a681c4ef2afad7dafa773c4d",
+    "runtime": "radarnite",
+    "expanded": 44460446010
+  },
+  {
+    "s": 18,
+    "id": "17468642",
+    "v": "18.00",
+    "url": "https://archive.org/download/fn-v18-archive/builds/18.00-CL-17468642.7z",
+    "size": 36818767206,
+    "sha1": "543f38dc25cce78a8e85563f36f9e36ef01c1517",
+    "runtime": "radarnite",
+    "expanded": 44239566667
+  },
+  {
+    "s": 18,
+    "id": "17661844",
+    "v": "18.10",
+    "url": "https://archive.org/download/fn-v18-archive/builds/18.10-CL-17661844.7z",
+    "size": 36864484437,
+    "sha1": "16c8e493eccf1b24c6c7426b7647685175e94678",
+    "runtime": "radarnite",
+    "expanded": 44285022218
+  },
+  {
+    "s": 18,
+    "id": "17745267",
+    "v": "18.20",
+    "url": "https://archive.org/download/fn-v18-archive/builds/18.20-CL-17745267.7z",
+    "size": 37311568901,
+    "sha1": "4b32b8ed3deb6c02af659fb8d6b142ebf5249e4a",
+    "runtime": "radarnite",
+    "expanded": 44812013744
+  },
+  {
+    "s": 18,
+    "id": "17792290",
+    "v": "18.20",
+    "url": "https://archive.org/download/fn-v18-archive/builds/18.20-CL-17792290.7z",
+    "size": 37311489441,
+    "sha1": "2f9becd757629b0303bca99bc5cf6850b87df816",
+    "runtime": "radarnite",
+    "expanded": 44811834293
+  },
+  {
+    "s": 18,
+    "id": "17811397",
+    "v": "18.21",
+    "url": "https://archive.org/download/fn-v18-archive/builds/18.21-CL-17811397.7z",
+    "size": 37439982411,
+    "sha1": "7a70c08c2432f23b68bc92b343ed44f091b9ea2c",
+    "runtime": "radarnite",
+    "expanded": 44963300473
+  },
+  {
+    "s": 18,
+    "id": "17882303",
+    "v": "18.30",
+    "url": "https://archive.org/download/fn-v18-archive/builds/18.30-CL-17882303.7z",
+    "size": 37810098740,
+    "sha1": "855c5f9c308588e25c7d2230477f8698938b674f",
+    "runtime": "radarnite",
+    "expanded": 45381291093
+  },
+  {
+    "s": 18,
+    "id": "18163738",
+    "v": "18.40",
+    "url": "https://archive.org/download/fn-v18-archive/builds/18.40-CL-18163738.7z",
+    "size": 38630582598,
+    "sha1": "4820c30ac0b23dcd4e113106d23182d3057e094a",
+    "runtime": "radarnite",
+    "expanded": 46397492110
+  },
+  {
+    "s": 19,
+    "id": "18335626",
+    "v": "19.00",
+    "url": "https://archive.org/download/fn-v19-archive/builds/19.00-CL-18335626.7z",
+    "size": 39382523861,
+    "sha1": "1f1f38b67274d62c306801c9a44a7212dcb4b3e6",
+    "runtime": "radarnite",
+    "expanded": 47549714399
+  },
+  {
+    "s": 19,
+    "id": "18489740",
+    "v": "19.01",
+    "url": "https://archive.org/download/fn-v19-archive/builds/19.01-CL-18489740.7z",
+    "size": 36252010612,
+    "sha1": "093f2ab965d3570216b525e1ad1b37e985e843fd",
+    "runtime": "radarnite",
+    "expanded": 43612665180
+  },
+  {
+    "s": 19,
+    "id": "18675304",
+    "v": "19.10",
+    "url": "https://archive.org/download/fn-v19-archive/builds/19.10-CL-18675304.7z",
+    "size": 39996015895,
+    "sha1": "82090225ca64b60e57ebfb4a0ca612f6f101bc70",
+    "runtime": "radarnite",
+    "expanded": 48345576443
+  },
+  {
+    "s": 19,
+    "id": "18775446",
+    "v": "19.20",
+    "url": "https://archive.org/download/fn-v19-archive/builds/19.20-CL-18775446.7z",
+    "size": 35655136029,
+    "sha1": "b0bccec7e40afa7ea040639bd9923750d0a2af26",
+    "runtime": "radarnite",
+    "expanded": 42866966796
+  },
+  {
+    "s": 19,
+    "id": "18948597",
+    "v": "19.30",
+    "url": "https://archive.org/download/fn-v19-archive/builds/19.30-CL-18948597.7z",
+    "size": 36110449055,
+    "sha1": "65593b4725c37967ad0bd55aa953052aa9d700d2",
+    "runtime": "radarnite",
+    "expanded": 43384371132
+  },
+  {
+    "s": 19,
+    "id": "19027703",
+    "v": "19.30",
+    "url": "https://archive.org/download/fn-v19-archive/builds/19.30-CL-19027703.7z",
+    "size": 40471985956,
+    "sha1": "98bff5f2bfefca6ff62ef9ead88dbd6b3eb527d7",
+    "runtime": "radarnite",
+    "expanded": 48813935883
+  },
+  {
+    "s": 19,
+    "id": "19215531",
+    "v": "19.40",
+    "url": "https://archive.org/download/fn-v19-archive/builds/19.40-CL-19215531.7z",
+    "size": 40824303071,
+    "sha1": "48b7a71bada5b2838793be58e3cfb33180997b0f",
+    "runtime": "radarnite",
+    "expanded": 49248566335
+  },
+  {
+    "s": 20,
+    "id": "19458861",
+    "v": "20.00",
+    "url": "https://archive.org/download/fn-v20-archive/builds/20.00-CL-19458861.7z",
+    "size": 30449531352,
+    "sha1": "7cc353a3184e41ad0418bbd70e03a77067b50fae",
+    "expanded": 36308587719
+  },
+  {
+    "s": 20,
+    "id": "19598943",
+    "v": "20.10",
+    "url": "https://archive.org/download/fn-v20-archive/builds/20.10-CL-19598943.7z",
+    "size": 30879390064,
+    "sha1": "ec1116ba16c79fac65e0a7c59726a1cda394f942",
+    "expanded": 36811032038
+  },
+  {
+    "s": 20,
+    "id": "19751212",
+    "v": "20.20",
+    "url": "https://archive.org/download/fn-v20-archive/builds/20.20-CL-19751212.7z",
+    "size": 31147400087,
+    "sha1": "985b815a5d4777261cfca69836ee072c3765f27b",
+    "expanded": 37120827399
+  },
+  {
+    "s": 20,
+    "id": "19950687",
+    "v": "20.30",
+    "url": "https://archive.org/download/fn-v20-archive/builds/20.30-CL-19950687.7z",
+    "size": 31458344581,
+    "sha1": "82dea0e523035e24c16e51bac0b968525bd37500",
+    "expanded": 37478212347
+  },
+  {
+    "s": 20,
+    "id": "20244966",
+    "v": "20.40",
+    "url": "https://archive.org/download/fn-v20-archive/builds/20.40-CL-20244966.7z",
+    "size": 33344977836,
+    "sha1": "ae996bf137897db94044e7f3df3e82c84bbfd7fd",
+    "expanded": 39620937789
+  },
+  {
+    "s": 21,
+    "id": "20463113",
+    "v": "21.00",
+    "url": "https://archive.org/download/fn-v21-archive/builds/21.00-CL-20463113.7z",
+    "size": 22624469153,
+    "sha1": "4a77315940f55c06932b4cec09098727534a4a9c",
+    "expanded": 27833054930
+  },
+  {
+    "s": 21,
+    "id": "20696680",
+    "v": "21.10",
+    "url": "https://archive.org/download/fn-v21-archive/builds/21.10-CL-20696680.7z",
+    "size": 32340655927,
+    "sha1": "f14aad27c2e41da62040be24f31d170baf863d80",
+    "expanded": 38539704985
+  },
+  {
+    "s": 21,
+    "id": "20978394",
+    "v": "21.20",
+    "url": "https://archive.org/download/fn-v21-archive/builds/21.20-CL-20978394.7z",
+    "size": 30357356412,
+    "sha1": "7af0be469ab2f89de9b7188702a22fd71be1dd90",
+    "expanded": 35842972344
+  },
+  {
+    "s": 21,
+    "id": "21035704",
+    "v": "21.20",
+    "url": "https://archive.org/download/fn-v21-archive/builds/21.20-CL-21035704.7z",
+    "size": 32873245716,
+    "sha1": "e1d8f3a84c98982f3e1d217164568a9c78545074",
+    "expanded": 39030214523
+  },
+  {
+    "s": 21,
+    "id": "21155462",
+    "v": "21.30",
+    "url": "https://archive.org/download/fn-v21-archive/builds/21.30-CL-21155462.7z",
+    "size": 30746206016,
+    "sha1": "0cb812e8bc5dfbd945330d44ef95d05dfc3bfd7e",
+    "expanded": 36311169556
+  },
+  {
+    "s": 21,
+    "id": "21407327",
+    "v": "21.40",
+    "url": "https://archive.org/download/fn-v21-archive/builds/21.40-CL-21407327.7z",
+    "size": 31029502671,
+    "sha1": "27b193100f971789f9377f486a70b1aa455c0920",
+    "expanded": 36628722076
+  },
+  {
+    "s": 21,
+    "id": "21657658",
+    "v": "21.50",
+    "url": "https://archive.org/download/fn-v21-archive/builds/21.50-CL-21657658.7z",
+    "size": 33794885251,
+    "sha1": "078b8d3cac9fec7cdf32ed56e46f5b5926541d10",
+    "expanded": 40122424911
+  },
+  {
+    "s": 21,
+    "id": "21735703",
+    "v": "21.51",
+    "url": "https://archive.org/download/fn-v21-archive/builds/21.51-CL-21735703.7z",
+    "size": 21045614168,
+    "sha1": "ef983ae93a76c8c55531e1337bfad0df85447514",
+    "expanded": 25354412212
+  },
+  {
+    "s": 22,
+    "id": "22149829",
+    "v": "22.00",
+    "url": "https://archive.org/download/fn-v22-archive/builds/22.00-CL-22149829.7z",
+    "size": 20268856467,
+    "sha1": "6a7a609bfadf73d156ff3cbc275a77f12e21ada6",
+    "expanded": 24429586360
+  },
+  {
+    "s": 22,
+    "id": "22429549",
+    "v": "22.10",
+    "url": "https://archive.org/download/fn-v22-archive/builds/22.10-CL-22429549.7z",
+    "size": 20456255806,
+    "sha1": "cdb301e5194594fc7b43b6782a8f9193e766b43e",
+    "expanded": 24643457368
+  },
+  {
+    "s": 22,
+    "id": "22600409",
+    "v": "22.20",
+    "url": "https://archive.org/download/fn-v22-archive/builds/22.20-CL-22600409.7z",
+    "size": 33323166338,
+    "sha1": "964f7fb9e6592a2986f354e77566423c57a86e50",
+    "expanded": 39505390996
+  },
+  {
+    "s": 22,
+    "id": "22803135",
+    "v": "22.30",
+    "url": "https://archive.org/download/fn-v22-archive/builds/22.30-CL-22803135.7z",
+    "size": 29788638792,
+    "sha1": "53ade2d055a1fda028312f9d4a67dfedb5f024e4",
+    "expanded": 35411640226
+  },
+  {
+    "s": 22,
+    "id": "23070899",
+    "v": "22.40",
+    "url": "https://archive.org/download/fn-v22-archive/builds/22.40-CL-23070899.7z",
+    "size": 34277244416,
+    "sha1": "4ca33c8f76d03dac6829f0a0b3fd964cac7f739e",
+    "expanded": 40635504557
+  },
+  {
+    "s": 23,
+    "id": "23344627",
+    "v": "23.00",
+    "url": "https://archive.org/download/fn-v23-archive/builds/23.00-CL-23344627.7z",
+    "size": 36529571823,
+    "sha1": "d43ad6d776695f6616045c682814218c2a72342c",
+    "expanded": 45293144494
+  },
+  {
+    "s": 23,
+    "id": "23443094",
+    "v": "23.10",
+    "url": "https://archive.org/download/fn-v23-archive/builds/23.10-CL-23443094.7z",
+    "size": 36459646752,
+    "sha1": "a2e104100ea44431acf419e60f03730b685e9516",
+    "expanded": 45235730196
+  },
+  {
+    "s": 23,
+    "id": "23572221",
+    "v": "23.10",
+    "url": "https://archive.org/download/fn-v23-archive/builds/23.10-CL-23572221.7z",
+    "size": 37085045881,
+    "sha1": "e3f1f5f7c7b75059532997ec5f646592a7152dbb",
+    "expanded": 45904725130
+  },
+  {
+    "s": 23,
+    "id": "23783097",
+    "v": "23.20",
+    "url": "https://archive.org/download/fn-v23-archive/builds/23.20-CL-23783097.7z",
+    "size": 34052701599,
+    "sha1": "791e3d27063f777c7f9b3671b6d7ed81a92d481f",
+    "expanded": 42353098451
+  },
+  {
+    "s": 23,
+    "id": "23986860",
+    "v": "23.30",
+    "url": "https://archive.org/download/fn-v23-archive/builds/23.30-CL-23986860.7z",
+    "size": 37751372702,
+    "sha1": "3cc7ceffb38e35ac80a8d5c90da48ae9fad93d71",
+    "expanded": 46759177111
+  },
+  {
+    "s": 23,
+    "id": "24087481",
+    "v": "23.40",
+    "url": "https://archive.org/download/fn-v23-archive/builds/23.40-CL-24087481.7z",
+    "size": 40777509641,
+    "sha1": "84b6c590677deb5c5f4c49d3c630ef00ecc44378",
+    "expanded": 50556192780
+  },
+  {
+    "s": 23,
+    "id": "24441668",
+    "v": "23.50",
+    "url": "https://archive.org/download/fn-v23-archive/builds/23.50-CL-24441668.7z",
+    "size": 41331812082,
+    "sha1": "679102a051063e0f691b9c56c7a28c02c7627556",
+    "expanded": 51161258097
+  },
+  {
+    "s": 24,
+    "id": "24554913",
+    "v": "24.00",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.00-CL-24554913.7z",
+    "size": 42591889896,
+    "sha1": "ff219db49595210685972b0be5a28ecfed1fd0dd",
+    "expanded": 52687267976
+  },
+  {
+    "s": 24,
+    "id": "24672685",
+    "v": "24.01",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.01-CL-24672685.7z",
+    "size": 42601071919,
+    "sha1": "e88f2b09e04ce3f67a3e64475a1496dbf6b91b1b",
+    "expanded": 52709733135
+  },
+  {
+    "s": 24,
+    "id": "24770548",
+    "v": "24.10",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.10-CL-24770548.7z",
+    "size": 41978966597,
+    "sha1": "d440a10d0d97ccb53d7aa3c12bb7c3e30a9b7219",
+    "expanded": 51079519984
+  },
+  {
+    "s": 24,
+    "id": "24903530",
+    "v": "24.10",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.10-CL-24903530.7z",
+    "size": 41996279875,
+    "sha1": "3848065be1e77ccc2f4b8dbe37d7e5387f6951cd",
+    "expanded": 51095796181
+  },
+  {
+    "s": 24,
+    "id": "24939793",
+    "v": "24.20",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.20-CL-24939793.7z",
+    "size": 42593926578,
+    "sha1": "3318672b534dc53bb8b839388a6553ef304612ba",
+    "expanded": 51799769033
+  },
+  {
+    "s": 24,
+    "id": "25019967",
+    "v": "24.20",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.20-CL-25019967.7z",
+    "size": 42593974789,
+    "sha1": "710f5dbe87a335b58f1e95917522e8bd406d3a74",
+    "expanded": 51799769442
+  },
+  {
+    "s": 24,
+    "id": "25058254",
+    "v": "24.20",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.20-CL-25058254.7z",
+    "size": 42583829028,
+    "sha1": "882e4d10af866e9c853e903c539e906a243698e3",
+    "expanded": 51786496196
+  },
+  {
+    "s": 24,
+    "id": "25156858",
+    "v": "24.20",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.20-CL-25156858.7z",
+    "size": 42583736429,
+    "sha1": "cc76a334b1d621aa4861f9a6e94b977a17eca098",
+    "expanded": 51786457573
+  },
+  {
+    "s": 24,
+    "id": "25210886",
+    "v": "24.30",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.30-CL-25210886.7z",
+    "size": 34548782204,
+    "sha1": "246a0ceb2d3f81ff244205d3d7ac413ba3d09e10",
+    "expanded": 42594038611
+  },
+  {
+    "s": 24,
+    "id": "25347382",
+    "v": "24.30",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.30-CL-25347382.7z",
+    "size": 34565660852,
+    "sha1": "4397eb1fdbe97d93adcbaa86b6ff25dd24d05bc7",
+    "expanded": 42618573657
+  },
+  {
+    "s": 24,
+    "id": "25420516",
+    "v": "24.40",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.40-CL-25420516.7z",
+    "size": 57101919981,
+    "sha1": "4318c9fb450e5cfea73fe415048dfcfd2c9a0c1b",
+    "expanded": 67691078094
+  },
+  {
+    "s": 24,
+    "id": "25521145",
+    "v": "24.40",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.40-CL-25521145.7z",
+    "size": 57101910317,
+    "sha1": "b1cec1a1c719a78d87b72183af419fae768fb364",
+    "expanded": 67691106907
+  },
+  {
+    "s": 24,
+    "id": "25595478",
+    "v": "24.40",
+    "url": "https://archive.org/download/fn-v24-archive/builds/24.40-CL-25595478.7z",
+    "size": 57092066701,
+    "sha1": "8821db250291786a86c3bac9fbeb1594ea4d9fe7",
+    "expanded": 67686391717
+  },
+  {
+    "s": 25,
+    "id": "25784668",
+    "v": "25.00",
+    "url": "https://archive.org/download/fn-v25-archive/builds/25.00-CL-25784668.7z",
+    "size": 58602866850,
+    "sha1": "cabd92321fc69e2a950afb749ea37e47c8475b50",
+    "expanded": 68669341457
+  },
+  {
+    "s": 25,
+    "id": "25909622",
+    "v": "25.00",
+    "url": "https://archive.org/download/fn-v25-archive/builds/25.00-CL-25909622.7z",
+    "size": 58603543019,
+    "sha1": "6206af6a4e0dc79843ec9ff2a4dca5a595b6f92f",
+    "expanded": 68669405301
+  },
+  {
+    "s": 25,
+    "id": "26000959",
+    "v": "25.10",
+    "url": "https://archive.org/download/fn-v25-archive/builds/25.10-CL-26000959.7z",
+    "size": 58909173296,
+    "sha1": "18db65693c8175be778efb29e92e98cbfc9ab095",
+    "expanded": 69016022695
+  },
+  {
+    "s": 25,
+    "id": "26171015",
+    "v": "25.11",
+    "url": "https://archive.org/download/fn-v25-archive/builds/25.11-CL-26171015.7z",
+    "size": 59097406519,
+    "sha1": "72d842136e7f0c8a70c74c88f14bcf833e16687f",
+    "expanded": 69283398248
+  },
+  {
+    "s": 25,
+    "id": "26474516",
+    "v": "25.20",
+    "url": "https://archive.org/download/fn-v25-archive/builds/25.20-CL-26474516.7z",
+    "size": 59881839433,
+    "sha1": "3f6ae934bc598ac40b571c6ddd51c83c3ec809e2",
+    "expanded": 70622197694
+  },
+  {
+    "s": 25,
+    "id": "26629111",
+    "v": "25.20",
+    "url": "https://archive.org/download/fn-v25-archive/builds/25.20-CL-26629111.7z",
+    "size": 59454707663,
+    "sha1": "a0f82b86fe8fc3606e7b3836d404152f3f96c55b",
+    "expanded": 69645889601
+  },
+  {
+    "s": 25,
+    "id": "26867995",
+    "v": "25.30",
+    "url": "https://archive.org/download/fn-v25-archive/builds/25.30-CL-26867995.7z",
+    "size": 59364358102,
+    "sha1": "3867aa551e503714e8a04d691d55ec4e244bf3cd",
+    "expanded": 69598081951
+  },
+  {
+    "s": 28,
+    "id": "31511038",
+    "v": "28.30",
+    "url": "https://archive.org/download/28.30-cl-31511038.7z/28.30-CL-31511038.7z",
+    "size": 46055666663,
+    "sha1": "d982036ac6762654d6688bcd4a42218c874c7ea0",
+    "expanded": 59375596316
+  },
+  {
+    "s": 33,
+    "id": "39082670",
+    "v": "33.20",
+    "url": "https://archive.org/download/fortniteBuild33.20/Fortnite.7z",
+    "size": 118808310143,
+    "sha1": "25620b406f033bb892322078a5ae32de3f977b3a",
+    "expanded": 142740937593
+  },
+  {
+    "s": 34,
+    "id": "40446427",
+    "v": "34.00",
+    "url": "https://archive.org/download/fn-v34-archive/34.00-CL-40446427.zip",
+    "size": 49194881985,
+    "sha1": "df00c4feb96e9e09491d20e296beab3224804752",
+    "expanded": 54020844912
+  },
+  {
+    "s": 34,
+    "id": "40567068",
+    "v": "34.10",
+    "url": "https://archive.org/download/fn-v34-archive/34.10-CL-40567068.zip",
+    "size": 78998746639,
+    "sha1": "b2fcf1bbefb832fbf35c3bb7ab9197a7bfba1e3d",
+    "expanded": 85604361969
+  },
+  {
+    "s": 34,
+    "id": "40965447",
+    "v": "34.20",
+    "url": "https://archive.org/download/fn-v34-archive/34.20-CL-40965447.zip",
+    "size": 80619787630,
+    "sha1": "fd714064a1190107cfad8086b6614e5cc8d1202e",
+    "expanded": 87340034853
+  },
+  {
+    "s": 34,
+    "id": "41092960",
+    "v": "34.21",
+    "url": "https://archive.org/download/fn-v34-archive/34.21-CL-41092960.zip",
+    "size": 83336759187,
+    "sha1": "c5795d9a3d89a99b60a6ab07dfe7c1ef0ffbb11f",
+    "expanded": 90386932284
+  },
+  {
+    "s": 34,
+    "id": "41387772",
+    "v": "34.30",
+    "url": "https://archive.org/download/fn-v34-archive/34.30-CL-41387772.zip",
+    "size": 81430332881,
+    "sha1": "1a2e2e5e579642e33f24b6b6dc08dbaa50a2c479",
+    "expanded": 88206812601
+  },
+  {
+    "s": 34,
+    "id": "41588354",
+    "v": "34.30",
+    "url": "https://archive.org/download/fn-v34-archive/34.30-CL-41588354.zip",
+    "size": 81462444628,
+    "sha1": "fa06330e4b569452f857a9a0d716d2bed9622d03",
+    "expanded": 88241280330
+  },
+  {
+    "s": 34,
+    "id": "41753727",
+    "v": "34.40",
+    "url": "https://archive.org/download/fn-v34-archive/34.40-CL-41753727.zip",
+    "size": 82206929159,
+    "sha1": "9fc27acd12fcfd03b75c4f85f9624742647fee17",
+    "expanded": 89036888201
+  },
+  {
+    "s": 35,
+    "id": "41994699",
+    "v": "35.00",
+    "url": "https://archive.org/download/fn-v35-archive/35.00-CL-41994699.zip",
+    "size": 82547625063,
+    "sha1": "f1fc441e5c7d0dbb7a9551ba265409fbef8eb4de",
+    "expanded": 89531081081
+  },
+  {
+    "s": 35,
+    "id": "42223143",
+    "v": "35.00",
+    "url": "https://archive.org/download/fn-v35-archive/35.00-CL-42223143.zip",
+    "size": 82551709984,
+    "sha1": "219bbdf8b6c005cd0ee4ceb85b49def270c54f3a",
+    "expanded": 89535165894
+  },
+  {
+    "s": 35,
+    "id": "42476511",
+    "v": "35.10",
+    "url": "https://archive.org/download/fn-v35-archive/35.10-CL-42476511.zip",
+    "size": 83327987658,
+    "sha1": "e54ad333b4c9c67a2f30b2f0b53cd99ac495f931",
+    "expanded": 90376503601
+  },
+  {
+    "s": 35,
+    "id": "42696140",
+    "v": "35.10",
+    "url": "https://archive.org/download/fn-v35-archive/35.10-CL-42696140.zip",
+    "size": 83341963495,
+    "sha1": "d2966ad8175bec000ae8be7d1d71acf7b51b5e27",
+    "expanded": 90392528843
+  },
+  {
+    "s": 35,
+    "id": "42906078",
+    "v": "35.10",
+    "url": "https://archive.org/download/fn-v35-archive/35.10-CL-42906078.zip",
+    "size": 83336759187,
+    "sha1": "4fba96832255ce9112608d89ac7e2d0f80512077",
+    "expanded": 90386932284
+  },
+  {
+    "s": 35,
+    "id": "42911808",
+    "v": "35.20",
+    "url": "https://archive.org/download/fn-v35-archive/35.20-CL-42911808.zip",
+    "size": 84689723615,
+    "sha1": "2be144e86f292e8aa171bc570168e2e63573beac",
+    "expanded": 91790287667
+  },
+  {
+    "s": 36,
+    "id": "43214806",
+    "v": "36.00",
+    "url": "https://archive.org/download/fn-v36-archive/36.00-CL-43214806.zip",
+    "size": 85268125327,
+    "sha1": "a0590860a3cc5f507600566e842c57c9ffa5ab7b",
+    "expanded": 92429177042
+  },
+  {
+    "s": 36,
+    "id": "43339403",
+    "v": "36.00",
+    "url": "https://archive.org/download/fn-v36-archive/36.00-CL-43339403.zip",
+    "size": 91006883953,
+    "sha1": "622ef878d1635e1d28e64063b126e715b459f7c3",
+    "expanded": 100415919736
+  },
+  {
+    "s": 36,
+    "id": "43486998",
+    "v": "36.10",
+    "url": "https://archive.org/download/fn-v36-archive/36.10-CL-43486998.zip",
+    "size": 89186994460,
+    "sha1": "b094adac5dce53d37b2d1fec7030e8a9d744a632",
+    "expanded": 96649974949
+  },
+  {
+    "s": 36,
+    "id": "43713507",
+    "v": "36.10",
+    "url": "https://archive.org/download/fn-v36-archive/36.10-CL-43713507.zip",
+    "size": 89087553989,
+    "sha1": "042589ae7039a4ea65bdd7d92f6da33602326cce",
+    "expanded": 96542439915
+  },
+  {
+    "s": 36,
+    "id": "43997926",
+    "v": "36.10",
+    "url": "https://archive.org/download/fn-v36-archive/36.10-CL-43997926.zip",
+    "size": 95039814060,
+    "sha1": "7a28aadb1231c2923ba66a66f8ddb38f1e7765dd",
+    "expanded": 104816582531
+  },
+  {
+    "s": 36,
+    "id": "43847582",
+    "v": "36.20",
+    "url": "https://archive.org/download/fn-v36-archive/36.20-CL-43847582.zip",
+    "size": 96147226262,
+    "sha1": "54c30d5d8cd5ddc40874da80f07d4999cad6c0ff",
+    "expanded": 105966228727
+  },
+  {
+    "s": 36,
+    "id": "44118662",
+    "v": "36.20",
+    "url": "https://archive.org/download/fn-v36-archive/36.20-CL-44118662.zip",
+    "size": 96143437962,
+    "sha1": "831d5b12046e4ce8e3543498a15cc9616ccaef27",
+    "expanded": 105960479434
+  },
+  {
+    "s": 36,
+    "id": "44367537",
+    "v": "36.30",
+    "url": "https://archive.org/download/fn-v36-archive/36.30-CL-44367537.zip",
+    "size": 96472535695,
+    "sha1": "392d2baf52eeebff32eaaa7ce711e5f9703fc189",
+    "expanded": 106320441293
+  },
+  {
+    "s": 37,
+    "id": "44765404",
+    "v": "37.00",
+    "url": "https://archive.org/download/fn-v37-archive/37.00-CL-44765404.zip",
+    "size": 96093662093,
+    "sha1": "4d2d8311ca1d303ee5827f7256d292ed93d662d4",
+    "expanded": 106021546234
+  },
+  {
+    "s": 37,
+    "id": "45056983",
+    "v": "37.10",
+    "url": "https://archive.org/download/fn-v37-archive/37.10-CL-45056983.zip",
+    "size": 96927882709,
+    "sha1": "7605c532179504954bc654dee061597f5aae1eaf",
+    "expanded": 106857685417
+  },
+  {
+    "s": 37,
+    "id": "45566377",
+    "v": "37.10",
+    "url": "https://archive.org/download/fn-v37-archive/37.10-CL-45566377.zip",
+    "size": 96930414567,
+    "sha1": "aa2c98c5ab9ea0b949e4adc8bdcee5b40906fe88",
+    "expanded": 106860769671
+  },
+  {
+    "s": 37,
+    "id": "45566402",
+    "v": "37.20",
+    "url": "https://archive.org/download/fn-v37-archive/37.20-CL-45566402.zip",
+    "size": 92573032665,
+    "sha1": "36ea15ed90f2a5b9b42312240269d61874c4fc98",
+    "expanded": 100373813787
+  },
+  {
+    "s": 37,
+    "id": "45679054",
+    "v": "37.20",
+    "url": "https://archive.org/download/fn-v37-archive/37.20-CL-45679054.zip",
+    "size": 98692589958,
+    "sha1": "dcb0afe0205c77420cf839516e42d97321811ea6",
+    "expanded": 108805417667
+  },
+  {
+    "s": 37,
+    "id": "45814998",
+    "v": "37.30",
+    "url": "https://archive.org/download/fn-v37-archive/37.30-CL-45814998.zip",
+    "size": 100721902091,
+    "sha1": "8bfe20996db54386b14170ee2a8db0dc5a7ca5d8",
+    "expanded": 110980821863
+  },
+  {
+    "s": 37,
+    "id": "46047957",
+    "v": "37.31",
+    "url": "https://archive.org/download/fn-v37-archive/37.31-CL-46047957.zip",
+    "size": 102323304786,
+    "sha1": "3fd0b286a9782ed1de9dd3644fa1eb217f901986",
+    "expanded": 112631958619
+  },
+  {
+    "s": 37,
+    "id": "46295673",
+    "v": "37.40",
+    "url": "https://archive.org/download/fn-v37-archive/37.40-CL-46295673.zip",
+    "size": 103461188760,
+    "sha1": "32aa6cec173c4ec44406e2b5e146dd1ba48cc4ae",
+    "expanded": 113881338747
+  },
+  {
+    "s": 37,
+    "id": "46578011",
+    "v": "37.50",
+    "url": "https://archive.org/download/fn-v37-archive/37.50-CL-46578011.zip",
+    "size": 105158878578,
+    "sha1": "4f970d8d6c539b22e8540c318e0b791244e648b9",
+    "expanded": 115686168451
+  },
+  {
+    "s": 37,
+    "id": "46968237",
+    "v": "37.51",
+    "url": "https://archive.org/download/fn-v37-archive/37.51-CL-46968237.zip",
+    "size": 105839424665,
+    "sha1": "c664d368d9e8739d52f2a69531c4071da261c6d1",
+    "expanded": 116375860932
+  },
+  {
+    "s": 38,
+    "id": "47291259",
+    "v": "38.00",
+    "url": "https://archive.org/download/fn-v38-archive/38.00-CL-47291259.zip",
+    "size": 101372711167,
+    "sha1": "a9dc6da9182c5304513b9cece7d6aef9f491203a",
+    "expanded": 111709197722
+  },
+  {
+    "s": 38,
+    "id": "47722112",
+    "v": "38.00",
+    "url": "https://archive.org/download/fn-v38-archive/38.00-CL-47722112.zip",
+    "size": 101377904743,
+    "sha1": "3225b61c20fbe0a11681003e0d330f541c9dce9a",
+    "expanded": 111714539882
+  },
+  {
+    "s": 38,
+    "id": "47888945",
+    "v": "38.10",
+    "url": "https://archive.org/download/fn-v38-archive/38.10-CL-47888945.zip",
+    "size": 103634123534,
+    "sha1": "b61a2e01cb7f7f22e3f2814d9e43f1a1817c8705",
+    "expanded": 114110282615
+  },
+  {
+    "s": 38,
+    "id": "48390828",
+    "v": "38.11",
+    "url": "https://archive.org/download/fn-v38-archive/38.11-CL-48390828.zip",
+    "size": 147395717483,
+    "sha1": "b77c658d236ecfb7322e4fb9592c7cfc1e9e24c5",
+    "expanded": 159858598381
+  },
+  {
+    "s": 39,
+    "id": "48444883",
+    "v": "39.00",
+    "url": "https://archive.org/download/fn-v39-archive/39.00-CL-48444883.zip",
+    "size": 155247495991,
+    "sha1": "697da60408a93045e97adf7bd679a50fbf027a82",
+    "expanded": 168993253650
+  },
+  {
+    "s": 39,
+    "id": "48801071",
+    "v": "39.00",
+    "url": "https://archive.org/download/fn-v39-archive/39.00-CL-48801071.zip",
+    "size": 103216582581,
+    "sha1": "f19875c5e0cfdf6032fa430e79b14131d5ffb64e",
+    "expanded": 111903344129
+  },
+  {
+    "s": 39,
+    "id": "48971054",
+    "v": "39.10",
+    "url": "https://archive.org/download/fn-v39-archive/39.10-CL-48971054.zip",
+    "size": 104921964982,
+    "sha1": "adac7439390e4bf79fa54e1d83443dc18581e350",
+    "expanded": 113760168040
+  },
+  {
+    "s": 39,
+    "id": "49241099",
+    "v": "39.11",
+    "url": "https://archive.org/download/fn-v39-archive/39.11-CL-49241099.zip",
+    "size": 105119249427,
+    "sha1": "a932fee27cc13a435104a5f386724614e0f34bd5",
+    "expanded": 113977396906
+  },
+  {
+    "s": 39,
+    "id": "49242330",
+    "v": "39.11",
+    "url": "https://archive.org/download/fn-v39-archive/39.11-CL-49242330.zip",
+    "size": 105115940451,
+    "sha1": "677fe6b837d9b7410b8e04544a7f48d181194118",
+    "expanded": 113973964036
+  },
+  {
+    "s": 39,
+    "id": "49564179",
+    "v": "39.20",
+    "url": "https://archive.org/download/fn-v39-archive/39.20-CL-49564179.zip",
+    "size": 104914835742,
+    "sha1": "d597942671987899aa50e1cf0dc24123032388b6",
+    "expanded": 113816113411
+  },
+  {
+    "s": 39,
+    "id": "49874243",
+    "v": "39.30",
+    "url": "https://archive.org/download/fn-v39-archive/39.30-CL-49874243.zip",
+    "size": 105111042161,
+    "sha1": "8eae819c5e406f70328fd9be9bb0e61a033c5038",
+    "expanded": 114017543562
+  },
+  {
+    "s": 39,
+    "id": "50141518",
+    "v": "39.30",
+    "url": "https://archive.org/download/fn-v39-archive/39.30-CL-50141518.zip",
+    "size": 105129103179,
+    "sha1": "77f206e8b1588cfab55db9f81908d390f3dfd242",
+    "expanded": 114036239106
+  },
+  {
+    "s": 39,
+    "id": "50341043",
+    "v": "39.40",
+    "url": "https://archive.org/download/fn-v39-archive/39.40-CL-50341043.zip",
+    "size": 105672231300,
+    "sha1": "8667d2af51801a79b29f2c82af89742fab2cc9e7",
+    "expanded": 114704277277
+  },
+  {
+    "s": 39,
+    "id": "50577083",
+    "v": "39.40",
+    "url": "https://archive.org/download/fn-v39-archive/39.40-CL-50577083.zip",
+    "size": 105701840705,
+    "sha1": "9a710e9c9e3427043c2b6864e382280e1711989f",
+    "expanded": 114737508698
+  },
+  {
+    "s": 39,
+    "id": "50854790",
+    "v": "39.50",
+    "url": "https://archive.org/download/fn-v39-archive/39.50-CL-50854790.zip",
+    "size": 106702632807,
+    "sha1": "3722d277ab037bfc0bb5473fef42713d5f8ab880",
+    "expanded": 115866607431
+  },
+  {
+    "s": 39,
+    "id": "51043566",
+    "v": "39.50",
+    "url": "https://archive.org/download/fn-v39-archive/39.50-CL-51043566.zip",
+    "size": 116766722478,
+    "sha1": "0bedf12226cf1ac578cc186515c0545d60ffadcb",
+    "expanded": 128750116788
+  },
+  {
+    "s": 39,
+    "id": "51287198",
+    "v": "39.51",
+    "url": "https://archive.org/download/fn-v39-archive/39.51-CL-51287198.zip",
+    "size": 116806026057,
+    "sha1": "12c131991375af39559cc0d73b6b38ea486bde9f",
+    "expanded": 128812822942
+  },
+  {
+    "s": 40,
+    "id": "51995682",
+    "v": "40.00",
+    "url": "https://archive.org/download/40.00-CL-51746096/40.00-CL-51995682.zip",
+    "size": 115043708787,
+    "sha1": "c96249013b2206e29794eacec758ca460e98264c",
+    "expanded": 126560628465
+  },
+  {
+    "s": 40,
+    "id": "52157884",
+    "v": "40.10",
+    "url": "https://archive.org/download/40.00-CL-51746096/40.10-CL-52157884.zip",
+    "size": 105534977713,
+    "sha1": "f979d021c8af05943cea3f7448840c6033e6946e",
+    "expanded": 116345039375
+  },
+  {
+    "s": 41,
+    "id": "55550516",
+    "v": "41.20",
+    "url": "https://archive.org/download/41.20-cl-55550516/41.20-CL-55550516.zip",
+    "size": 96407407168,
+    "sha1": "8420d522949130eb43b2ca152c1e992c963bca70",
+    "expanded": 106396327236
   }
 ]

@@ -10,6 +10,14 @@ link="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/Chapter1"
 if [[ ! -e "$link" && ! -L "$link" ]]; then ln -s "$PWD/builds" "$link"; fi
 if [[ -n ${KTB_HOST:-} ]]; then
  [[ -f "$KTB_HOST" && ${KTB_BUILD:-} =~ ^[0-9]+$ ]] || exit 2
- exec "$KTB_PROTON" waitforexitandrun "$KTB_HOST" "$KTB_BUILD"
+ if [[ ${KTB_RUNTIME:-} == radarnite ]]; then
+  exec "$KTB_PROTON" waitforexitandrun "$KTB_HOST" --play "CL-$KTB_BUILD"
+ fi
+ options=()
+ if [[ ${KTB_REMIX:-0} == 1 ]]; then
+  [[ $KTB_BUILD == 4019403 ]] || exit 2
+  options+=(--remix)
+ fi
+ exec "$KTB_PROTON" waitforexitandrun "$KTB_HOST" "$KTB_BUILD" "${options[@]}"
 fi
 exec "$KTB_PROTON" waitforexitandrun "$PWD/CoreLauncher.exe"

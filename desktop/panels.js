@@ -16,9 +16,18 @@ async function loadCore(){
   profiles=c.profiles
   let changed=false
   for(const b of builds){
+   if(!coreBuild(b))continue
    b.onDisk??=b.installed
    const installed=b.onDisk||c.builds.some(x=>x.id===b.id&&x.available)
-   if(b.installed!==installed){b.installed=installed;changed=true;if(!installed)choices.delete(b.s)}
+   if(b.installed!==installed){
+    b.installed=installed;changed=true
+    if(!installed)choices.delete(b.s)
+    if(installed&&window.ktb?.bytes)ktb.bytes(b.id).then(bytes=>{
+     b.bytes=bytes;b.measured=true
+     const label=$('#bytes-'+b.id)
+     if(label)label.textContent=bytes==null?'Unknown':gb(bytes)
+    }).catch(()=>{b.measured=true})
+   }
   }
   if(changed&&page===0)render()
  }catch(e){notify(e.message)}
@@ -79,23 +88,23 @@ async function refreshLog(reset=false){
  if(el.isConnected&&version===logVersion)logTimer=setTimeout(refreshLog,1600)
 }
 function adminPage(){
- return '<section class="admin"><div class="row"><strong>Core Admin · Live changes</strong>'+act('admin','Reload')+'</div><div class="frame"><p>Connecting to the local admin dashboard…</p><iframe title="Core Admin" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads" src="http://127.0.0.1:5595/admin/"></iframe></div></section>'
+ return '<section class="admin"><div class="row"><strong>Core Admin · Live changes</strong>'+act('admin','Reload')+'</div><div class="frame"><p>Connecting to the local admin dashboard…</p><iframe title="Core Admin" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads" src="http://127.0.0.1:'+(liveGame?.chapterBackend?5596:5595)+'/admin/"></iframe></div></section>'
 }
-function buildEditor(b){
+function buildEditor(b,discard='manage-'+b.s){
  const c=configs.find(x=>x.id===b.id)||{},profile=profiles[b.id]||{}
- const input=(key,label,value,options)=>{
+ const input=(key,label,value,options,button)=>{
   prefs['b'+key]=profile[key]??c[key]??value
-  return field(label,'b'+key,options)
+  return field(label,'b'+key,options,button)
  }
  return cap('Build')+input('Name','Name','Fortnite '+b.v)+
- '<div class="browse">'+input('Path','Build folder','C:\\users\\steamuser\\Desktop\\CL-'+b.id)+act('browse','Browse','blue')+'</div>'+
+ input('Path','Build folder','C:\\users\\steamuser\\Desktop\\CL-'+b.id,null,act('browse','Browse','blue'))+
  input('Executable','Relative executable','FortniteGame\\Binaries\\Win64\\FortniteClient-Win64-Shipping.exe')+cap('Launch')+
  (protons?input('Proton','Proton version','Automatic',['Automatic',...protons])+input('Gamescope','Use Gamescope',true):'')+
  input('Display','Window mode','Fullscreen',['Fullscreen','Borderless','Windowed'])+
  input('Resolution','Resolution','Use global settings',['Use global settings','1080p','1440p','4K'])+
  input('ClientArguments','Client arguments','')+input('ServerArguments','Server arguments','')+
  input('UseHttpProxy','Use HTTP proxy',true)+input('ExtraServers','Extra servers',0,Array.from({length:17},(_,i)=>i))+
- '<div class="row">'+(c.id?act('forget-'+b.id,'Remove from Core','blue'):'')+act('manage-'+b.s,'Discard changes','blue')+act('save-build','Save','blue')+'</div>'
+ '<div class="row">'+(c.id?act('forget-'+b.id,'Remove from Core','blue'):'')+act(discard,'Discard changes','blue')+act('save-build','Save','blue')+'</div>'
 }
 async function panelAction(a){
  try{
@@ -114,30 +123,41 @@ async function panelAction(a){
   }
   if(a==='launch'){
    if(!selected||startingBuild)return
-   const id=startingBuild=selected.id
+   const build=selected,id=build.id
    dialog.close()
    const footer=$('footer .preview')
    const versionLabel=footer.textContent
+   const flight=startingBuild={id,remix:!!build.remix,finish(){
+    if(startingBuild!==flight)return
+    startingBuild=null
+    footer.textContent=versionLabel
+   }}
    const started=Date.now()
    footer.textContent='Checking Core…'
    try{
+    if(providerOf(build)==='radarnite'){
+     footer.textContent='Opening Radarnite…'
+     return notify(await core('launch',build.id))
+    }
     const previous=await core('log','Launcher').catch(()=>'')
-    const result=await core('launch',id)
+    const result=await core(build.remix?'launch-remix':'launch',build.id)
     if(window.ktb?.platform==='win32')await loadCore()
+    if(startingBuild!==flight)return
     notify(result)
     footer.textContent='Starting Fortnite…'
     let seenSession=false
     while(Date.now()-started<210000){
      await new Promise(resolve=>setTimeout(resolve,950))
      const log=await core('log','Launcher').catch(()=>'')
-     if(liveGame?.id===id)seenSession=true
+     if(startingBuild!==flight)return
+     if(liveGame?.id===build.id&&!!liveGame.remix===!!build.remix)seenSession=true
+     if(seenSession&&!liveGame){notify('Launch cancelled');return}
      if(log===previous)continue
      const pos=log.lastIndexOf('KTB: preparing CL-'+id)
      if(pos<0)continue
      const section=log.slice(pos)
      if(section.includes('KTB: Play failed'))throw Error('Game startup failed. Check Launcher in Logs.')
      if(section.includes('KTB: game started')){notify('Fortnite started');return}
-     if(seenSession&&!liveGame){notify('Launch cancelled');return}
      if(section.includes('KTB: Battle Royale registered'))footer.textContent='Server ready · Starting Fortnite…'
      else if(section.includes('Installing Core-Backend')&&!section.includes('Backend: listening on port'))footer.textContent='Installing Core backend…'
      else if(section.includes('Downloading Node.js')&&!section.includes('Installing Core-Backend'))footer.textContent='Installing Node.js…'
@@ -146,7 +166,7 @@ async function panelAction(a){
      else if(section.includes('KTB: preparing'))footer.textContent='Preparing game…'
     }
     notify('Startup is taking longer than expected. Check Launcher in Logs.')
-   }finally{startingBuild=null;footer.textContent=versionLabel}
+   }finally{flight.finish()}
    return
   }
   if(a.startsWith('forget-')){
@@ -171,7 +191,7 @@ async function panelAction(a){
   }
   if(a.startsWith('restart-')){notify('Checking local servers…');notify(await core('restart',+a.slice(8)));return}
   if(a==='ports'&&!live.length)return notify('No active server ports')
-  if(a==='ports'||a==='copy-log')return notify(await core('copy',a==='ports'?'TCP 5595 · UDP '+live.flatMap(s=>[s.port,s.beacon]).join(', '):$('#lines').textContent))
+  if(a==='ports'||a==='copy-log')return notify(await core('copy',a==='ports'?'TCP '+(liveGame?.chapterBackend?5596:5595)+' · UDP '+live.flatMap(s=>[s.port,s.beacon]).join(', '):$('#lines').textContent))
   if(a==='folder')return notify(await core('folder'))
  }catch(e){notify(e.message)}
 }
@@ -192,11 +212,13 @@ function matchPage(){
 }
 async function botPanel(save=false){
  const panel=$('#bot-panel')
+ const chapter=!!liveGame?.chapterBackend
+ const fields=chapter?botFields.map(row=>row[0]==='count'?[row[0],row[1],0,100]:row):botFields
  if(!panel||panel.dataset.busy)return
  let data
  if(save){
   const updated={}
-  for(const [key,label,min,max] of botFields){
+  for(const [key,label,min,max] of fields){
    const el=$('#bot-'+key)
    if(!el||!el.reportValidity())return
    updated[key]=min===undefined?el.checked:el.valueAsNumber
@@ -211,10 +233,10 @@ async function botPanel(save=false){
   const result=await core('match',data)
   if(!panel.isConnected)return
   botSettings=result
-  panel.innerHTML=cap('Battle Royale')+botFields.map(([key,label,min,max])=>
+  panel.innerHTML=cap(chapter?'Chapter 2 · Battle Royale':'Battle Royale')+fields.map(([key,label,min,max])=>
    '<div class="setting"><label for="bot-'+key+'">'+label+(min===undefined?'':' · '+min+'–'+max)+'</label><input id="bot-'+key+'" '+
    (min===undefined?'type="checkbox" '+(result[key]?'checked':''):'type="number" required min="'+min+'" max="'+max+'" value="'+result[key]+'"')+'></div>').join('')+
-   '<p class="match-note">Default 100. Experimental limits above 100 include human players and extend warmup. Teams keep their usual size. Admin overrides can reduce the limit. Aggression rises each circle.</p>'+
+   (chapter?'<p class="match-note">The local chapter server supports up to 100 players. Solo, Duos and Squads use KTB player bots. Other playlists use their native rules.</p>':'<p class="match-note">Default 100. Experimental limits above 100 include human players and extend warmup. Teams keep their usual size. Admin overrides can reduce the limit. Aggression rises each circle.</p>')+
    '<div class="row">'+act('bots-reload','Reload','blue')+act('bots-save','Save for next match','play')+'</div><div role="status">'+(save?'Saved for the next match.':'')+'</div>'
  }catch(e){
   if(status)status.textContent=e.message

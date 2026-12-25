@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+f=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+{
+cat <<'CPP'
+#include <cassert>
+#include <initializer_list>
+#include <cmath>
+struct FVector { float X=0, Y=0, Z=0; };
+namespace FMath { float Abs(float x) { return std::abs(x); } }
+float Dist2D(FVector a, FVector b) { return std::hypot(a.X-b.X, a.Y-b.Y); }
+CPP
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
+sed -n '/^struct FRouteTrouble$/,/^};/p; /^struct FDoorRoute$/,/^};/p' "$f"
+cat <<'CPP'
+static_assert(!WalkArrived(0,384,100));
+static_assert(!WalkArrived(5,-290,350));
+static_assert(WalkArrived(40,-110,50));
+static_assert(!WalkArrived(140,90,100));
+static_assert(!CanClearObstacle(true,false,false,true)); // stairs or floors, even when fleeing
+static_assert(!CanClearObstacle(true,true,true,true));   // door
+static_assert(!CanClearObstacle(true,true,false,false)); // ordinary wall
+static_assert(CanClearObstacle(true,true,false,true));   // storm escape
+static_assert(CanClearObstacle(false,false,false,false));
+int main()
+{
+    assert(EdgeTurn(1, [](float turn){ return std::abs(turn)>=80; })==80);
+    assert(EdgeTurn(-1, [](float turn){ return std::abs(turn)>=80; })==-80);
+    assert(EdgeTurn(-1, [](float turn){ return turn==50; })==50);
+    assert(EdgeTurn(1, [](float turn){ return turn==180; })==180);
+    assert(EdgeTurn(1, [](float){ return false; })==0);
+    FRouteTrouble t{};
+    assert(!t.Persistent(1, {}, false));
+    assert(!t.Persistent(4, {120}, false));
+    assert(t.Persistent(6, {100}, false));
+    assert(!t.Persistent(7, {100,0,384}, false));
+    assert(!t.Persistent(8, {1000,0,384}, true));
+    assert(t.Persistent(9.6f, {1000,0,384}, true));
+    assert(!t.Persistent(30, {1000,0,384}, true));
+
+    // An opening to the left behind a drop and a door on the right.
+    const auto two = [](float x){ return std::abs(x+192) < 60 || std::abs(x-512) < 60; };
+    const auto supported = [](float x){ return x >= 0; };
+    const auto both = [](float){ return true; };
+    float lane = 0;
+    assert(FindDoorLane(two, supported, lane) && lane == 512);
+    assert(FindDoorLane(two, both, lane) && lane == -192);
+    assert(FindDoorLane([](float x){ return std::abs(x-352)<45; }, both, lane) && lane==352);
+    assert(!FindDoorLane([](float x){ return std::abs(x)<32; }, both, lane));
+    assert(!FindDoorLane([](float x){ return x>1100; }, both, lane));
+    assert(!FindDoorLane(two, [](float){return false;}, lane));
+
+    FDoorRoute r{{512,0,0},{512,240,0},{25,400,0},5};
+    assert(r.Follow(1, {}, r.Goal, false) && !r.Crossing);
+    assert(r.Follow(2, {510}, r.Goal, false) && r.Crossing);
+    assert(r.Follow(3, {512,125}, r.Goal, false) && r.Crossing);
+    assert(!r.Follow(4, {512,220}, r.Goal, false));
+    r.Until=10;
+    assert(!r.Follow(5, {}, r.Goal, true));
+    assert(!r.Follow(6, {}, r.Goal, false));
+    r.Until=10;
+    assert(!r.Follow(6, {}, {25,400,384}, false));
+    r.Until=10;
+    assert(!r.Follow(11, {}, r.Goal, false));
+}
+CPP
+} | "${CXX:-c++}" -std=c++23 -x c++ - -o "$tmp/navigation"
+"$tmp/navigation"
+# Loot and container pursuit must never directly initiate a vertical breach.
+! grep -q 'QuickRoofExit(' "$f" || exit 1
+[[ $(grep -c 'BreakDownFromRoof(' "$f") == 2 && $(grep -c 'BreakUpThroughCeiling(' "$f") == 2 ]]

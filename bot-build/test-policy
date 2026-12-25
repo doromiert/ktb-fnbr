@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Needs only the policy header and a stock C++17 compiler.
+set -euo pipefail
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+"${CXX:-c++}" -std=c++17 -pedantic-errors -x c++ - -o "$tmp/portable" <<'CPP'
+#include "policy/KtbBotPolicy.h"
+#include <cassert>
+#include <cmath>
+using namespace KtbBotPolicy;
+enum class Kind { SMG, Shotgun, Pistol, AssaultRifle, Launcher };
+struct Legacy {float x, y;};
+struct Modern {double x, y;};
+template<class Position>
+void testMovement(){
+  ZoneProgress<Position> route;
+  auto distance=[](const Position& a,const Position& b){return std::hypot(a.x-b.x,a.y-b.y);};
+  const Position start{0,0}, center{10000,0};
+  assert(!route.Check(0,start,center,distance));
+  assert(!route.Check(.6f,{100,0},center,distance));
+  assert(!route.Check(1.2f,{225,0},center,distance));
+  // A new circle cannot make a stuck pawn look as if it moved.
+  assert(!route.Check(1.85f,{225,0},center,distance));
+  assert(route.Check(2.5f,{225,0},{8000,0},distance));
+  assert(!route.Check(3,{225,0},center,distance));
+  // Skipping the route for a fight resets the progress timer.
+  assert(!route.Check(5,{225,0},center,distance));
+}
+static_assert(PickupTravelCost(300,0,false,false,false,true)<0);
+static_assert(PickupTravelCost(300,0,false,true,false,false)>0);
+constexpr FWeaponOpportunity burst{1100,false,true,true,true};
+static_assert(burst.Score(Kind::SMG,24,2000,1,0)>burst.Score(Kind::Shotgun,2,2000,1,0));
+static_assert(WholePieces(40,10)==4);
+int main(){testMovement<Legacy>();testMovement<Modern>();}
+CPP
+"$tmp/portable"

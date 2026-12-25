@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+{
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
+cat <<'CPP'
+using S = EHealSafety;
+// No enemies perceived, one protected direction, a second exposed flank,
+// and an unknown shooter. Merely owning a box never enters the decision.
+static_assert(JudgeHeal(false,false,false,false,false,0) == S::Quiet);
+static_assert(JudgeHeal(true,true,false,false,false,0) == S::Covered);
+static_assert(JudgeHeal(false,false,true,true,false,0) == S::Covered);
+static_assert(JudgeHeal(true,true,true,false,false,4) == S::Exposed);
+static_assert(JudgeHeal(true,false,true,true,false,4) == S::Exposed);
+static_assert(JudgeHeal(false,false,false,false,true,2) == S::Exposed);
+static_assert(JudgeHeal(false,false,false,false,true,3) == S::Covered);
+// If the screen breaks mid-heal it has to fail the next recheck.
+static_assert(JudgeHeal(true,true,true,true,false,0) == S::Covered);
+static_assert(JudgeHeal(true,false,false,false,false,0) == S::Exposed);
+static_assert(HealRisk(1,1400,2,0,false));
+static_assert(!HealRisk(1,4200,2,0,false));
+static_assert(HealRisk(1,4200,10,0,false));
+static_assert(!HealRisk(7,1500,2,0,false));
+static_assert(HealRisk(7,1500,10,0,false));
+static_assert(HealRisk(1,1300,2,0,true));
+static_assert(!HealRisk(1,3200,10,1,true));
+static_assert(!HealRisk(5,1300,2,0,true));
+static_assert(HealRisk(10,1500,15,1,false) == false);
+static_assert(!HealRisk(-1,500,2,1,true));
+static_assert(HealRisk(6,1400,2,1,false) && !HealRisk(6,1400,2,0,false));
+// An actual heal can outweigh distance, not an equipped but unused item.
+static_assert(HealTargetCost(1300,1300,true,.5f) < HealTargetCost(950,950,false,.5f));
+static_assert(HealTargetCost(1300,1300,false,0) == 1300);
+static_assert(HealTargetCost(4600,4600,true,0) == 4600);
+static_assert(CommitToHealer(70,3,false,false));
+static_assert(!CommitToHealer(35,3,false,false));
+static_assert(!CommitToHealer(100,1,false,false));
+static_assert(!CommitToHealer(100,5,true,false));
+static_assert(!CommitToHealer(100,5,false,true));
+CPP
+} | "${CXX:-clang++}" -std=c++23 -x c++ -fsyntax-only -

@@ -1,6 +1,6 @@
 import graphics
 from parallel import download,saved,clear,pieces
-import os,json,threading,subprocess,hashlib,shutil,time,secrets
+import os,json,threading,subprocess,hashlib,shutil,time,secrets,re
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 os.chdir(Path(__file__).resolve().parent)
@@ -23,8 +23,15 @@ def run(k,action,j):
  def check():
   if j['stop']: raise InterruptedError()
  def process(cmd):
-  with subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL) as p:
+  with subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE) as p:
+   # 7-Zip rewrites one line. Never block cancellation waiting for a newline.
+   os.set_blocking(p.stdout.fileno(),False)
+   tail=b''
    while p.poll() is None:
+    chunk=tail+(p.stdout.read(65536) or b'')
+    for match in re.finditer(rb'(?:^|[\s\x08])(\d{1,3})%',chunk):
+     j['percent']=min(100,int(match[1]))
+    tail=chunk[-4:].rsplit(b'%',1)[-1]
     if j['stop'] or shutil.disk_usage(root).free<2**31:
      p.kill();p.wait();check();raise Exception('Low disk space')
     time.sleep(.15)
@@ -39,7 +46,9 @@ def run(k,action,j):
    clear(a);a.unlink(missing_ok=True)
    return
   if d.exists():raise Exception('Folder already exists')
-  if shutil.disk_usage(root).free<r['size']*3-size(a):raise Exception('Free up space for download and extraction.')
+  # A few later builds expand to over three times the size of the archive.
+  expanded=r.get('expanded',2*r['size'])
+  if shutil.disk_usage(root).free<r['size']+expanded+256*1024**2-size(a):raise Exception('Free up space for download and extraction.')
   a.parent.mkdir(exist_ok=True)
   if size(a)<r['size'] or pieces(a).exists():
    j.update(phase='Downloading')
@@ -57,7 +66,8 @@ def run(k,action,j):
   mounts=[]
   for directory in ('/nix','/usr','/lib','/lib64','/bin'):
    if Path(directory).is_dir():mounts.extend(['--ro-bind',directory,directory])
-  process(['bwrap','--die-with-parent','--unshare-all',*mounts,'--dev','/dev','--proc','/proc','--ro-bind',str(a),'/input.7z','--bind',str(w),'/out','--chdir','/out',str(Path(shutil.which('7zz') or '/usr/bin/7zz').resolve()),'x','-y','-mmt=4','/input.7z'])
+  fmt='zip' if r.get('url','').lower().endswith('.zip') else '7z'
+  process(['bwrap','--die-with-parent','--unshare-all',*mounts,'--dev','/dev','--proc','/proc','--ro-bind',str(a),'/input.7z','--bind',str(w),'/out','--chdir','/out',str(Path(shutil.which('7zz') or '/usr/bin/7zz').resolve()),'x','-t'+fmt,'-y','-mmt=4','-bsp1','-bso0','/input.7z'])
   found=[]
   for base,dirs,files in os.walk(w):
    check()

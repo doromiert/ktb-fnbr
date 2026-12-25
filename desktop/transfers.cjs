@@ -69,7 +69,7 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    const state=await inspect(root,b,platform)
    const error=result?.error||(!result?.complete||code!==0?(stderr.trim()||'Transfer interrupted. Resume to retry.'):null)
    let registrationError=null
-   if(platform!=='darwin'&&op==='download'&&!error&&!result.paused&&state.installed&&state.managed){
+   if(platform!=='darwin'&&op==='download'&&!error&&!result.paused&&state.installed&&state.managed&&require('./runtimes.cjs').usesCore(key)){
     active.registering=true
     send({phase:'Registering in Core',key,op})
     try{await register(key)}

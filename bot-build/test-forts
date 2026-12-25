@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")"
-f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
 {
-sed -n '/^static constexpr bool FortPhase(/,/^struct FBotExchange/p' "$f" | sed '$d'
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
 cat <<'CPP'
+static_assert(LocalBuildFight(5000,1800,.5f,2,true));
+static_assert(LocalBuildFight(9000,1800,1.6f,1,false));
+static_assert(!LocalBuildFight(5000,1800,1.6f,1,true));
+static_assert(LocalBuildFight(5000,1800,2.4f,1,true));
+static_assert(!LocalBuildFight(5000,1800,.5f,1,false));
+static_assert(!LocalBuildFight(-1,1800,3,2,false));
+static_assert(!LocalBuildFight(9001,1800,3,2,false));
+static_assert(!LocalBuildFight(5000,6000,3,2,false));
+static_assert(!LocalBuildFight(5000,500,3,2,false));
 static_assert(!FortPhase(50+1) && FortPhase(49+1) && FortPhase(48+2));
 static_assert(FortPhase(2) && !FortPhase(0));
 static_assert(WholePieces(19,10)+WholePieces(19,10)+WholePieces(9,10)==2);

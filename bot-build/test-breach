@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+{
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
+cat <<'CPP'
+static_assert(BuildPressureWindow(5.4f,6,6400,false,false,false));
+static_assert(!BuildPressureWindow(5.4f,6,6400,false,false,true));
+static_assert(!BuildPressureWindow(1,6,6501,false,false,false));
+static_assert(!BuildPressureWindow(5.6f,6,3600,false,false,false));
+static_assert(BuildPressureWindow(5.9f,7,8800,true,false,false));
+static_assert(!BuildPressureWindow(6.1f,7,8800,true,false,false));
+static_assert(BuildPressureWindow(8,9,1750,false,true,false));
+static_assert(!BuildPressureWindow(8,8,1750,false,true,false));
+static_assert(!BuildPressureWindow(10.1f,12,1750,true,true,false));
+static_assert(!BuildPressureWindow(5,9,1750,false,true,true));
+static_assert(!BuildPressureWindow(-1,5,2750,false,false,false));
+static_assert(KeepMagazine(.1f,true,true,false));
+static_assert(!KeepMagazine(.1f,true,false,false));
+static_assert(!KeepMagazine(.1f,false,true,false));
+static_assert(!KeepMagazine(.7f,true,true,false));
+static_assert(KeepMagazine(1,true,true,true));
+static_assert(BreachHold(.1f,false) > .5f && BreachHold(.1f,false) < .6f);
+static_assert(BreachHold(.1f,true) > .7f && BreachHold(.1f,true) < .8f);
+static_assert(BreachHold(.25f,true) <= 1.15f);
+CPP
+} | "${CXX:-clang++}" -std=c++23 -x c++ -fsyntax-only -

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-f=src/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotManager.cpp
+f=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotManager.cpp
 {
 echo '#include <string_view>'
 sed -n '/^struct FKtbMenu$/,/^\/\/ UE can fall forward/p' "$f" | sed '$d'

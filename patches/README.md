@@ -1,6 +1,6 @@
 # CoreV2 changes
 
-Kiedyś To Było changes seven files relative to [CoreV2 1996ab2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394). The patch includes upstream context. CoreV2 copyright remains with its contributors and the patch is distributed under [GPL version 3](LICENSE). Changes prepared on 2026-12-21.
+The Chapter 1 patch, `corev2-classic.patch`, targets [CoreV2 1996ab2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394). The patch includes upstream context. CoreV2 copyright remains with its contributors and the patch is distributed under [GPL version 3](LICENSE). The chapter profile below uses a different revision.
 
 * CoreAthenaBotController.cpp and its header handle bot decisions, combat pacing, building, looting, voice orders and status.
 * CoreAthenaBotManager.cpp changes team and match handling, including local solo pause.
@@ -9,7 +9,22 @@ Kiedyś To Było changes seven files relative to [CoreV2 1996ab2](https://github
 * BotRoaming.h adds movement and destination selection.
 * BotCrowd.h handles the optional higher population and allocation of bot teams.
 
-Run `python3 prepare-bots.py` from the repository root. Applying it again checks the patch in reverse without modifying the tree. For a clean rebuild after header changes, move aside the Linux cross-compiler's bot-build/obj directory. The patch targets the pinned source only. Keep the matching sources and license available if redistributing builds.
+Run `python3 prepare-bots.py --classic` from the repository root for Chapter 1. Applying it again checks the patch in reverse without modifying the tree. For a clean rebuild after header changes, move aside the Linux cross-compiler's bot-build/obj directory. The patch targets the pinned source only. Keep the matching sources and license available if redistributing builds.
+
+## Chapter runtime
+
+`corev2.patch` targets [CoreV2 ca099f9](https://github.com/PongooDev/CoreV2/tree/ca099f9f5dd3925057f490f380702a4f72d21da2). The build uses a patched server and a separate matching stock tree for client components. The host enables advanced player bots on the configured changelists and BR playlists. Special NPCs keep their own behavior. Decisions shared across engine versions live in [KtbBotPolicy.h](../bot-build/policy/KtbBotPolicy.h).
+
+From a Linux build host with Python 3.12+, Git, Node.js 24, .NET 10, Clang and lld-link (tested with LLVM 21.1.8), set `KTB_SDK` to an x64 xwin SDK as described in the [build instructions](../README.md#build-the-host-patch). Run the following in a fresh checkout. The output path must be new.
+
+```sh
+python3 prepare-bots.py
+./bot-build/test-policy
+./bot-build/test-chapters
+./bot-build/build-chapters "$PWD/out/runtimes/core-chapters"
+```
+
+The builder uses temporary source trees. For local mirrors, set `KTB_CORE_SRC`, `KTB_MINHOOK_SRC`, `KTB_LAUNCHER_SRC`, `KTB_BACKEND_SRC` and `KTB_BACKEND_DEPS` to the corresponding repositories or dependency directory. Keep both patches, the policy header, build scripts and the corresponding sources with redistributed builds. Use a separate tree or an explicit `--out` when switching between classic and chapter profiles.
 
 ## Local solo pause
 
@@ -49,13 +64,39 @@ The match shuffle mixes AI references and jokes into the usual tags. The server 
 
 The shuffle reserves one slot in five for themed names while available. Run `./bot-build/test-names` with Clang to check the order and uniqueness of name indices.
 
+## Looting and movement
+
+Bots remember the last five rooms where they found loot for 42 seconds. A room is approximated by distance and floor height. Nearby pickups still count, and a bot looking for its first weapon can revisit a room. Between fights, armed bots scan longer routes and harvest useful props along the way. Caution, ambush preference and fort building change how often they look around and how many materials they try to carry.
+
+A goal directly above or below the bot still needs a route. Nearby destinations on another floor require a complete path to that level. If a chest blocks the target tile, the bot tries an adjacent approach. When stalled against a wall, it checks up to 9.6 m to either side for a doorway or gap with enough clearance and ground on both sides. It lines up, opens a closed door within reach and walks through. Fighting or changing goals cancels the detour.
+
+Routine farming skips structural pieces. Loot and chests no longer trigger vertical pickaxe shortcuts. After repeated stalls a bot can still clear a prop or drop through a roof onto supported ground. A bot caught in the storm can also breach a solid wall. Doors, stairs and floors stay protected during navigation. Combat fire on enemy cover uses separate rules. Run `./bot-build/test-navigation` and `./bot-build/test-harvest` for the decision and classification checks.
+
+Repeated attempts to escape the same spot share a budget of two interventions in 32 seconds, including at most one ramp. Moving to a different area or floor refreshes it. Storm escapes take priority. A bot gives up on a healing pickup after nine seconds of pursuit without getting at least 1.25 m closer. Time spent fighting does not count toward that limit. Run `./bot-build/test-route` and `./bot-build/test-downtime` to check these rules.
+
+## Weapon choices
+
+Bots weigh loaded rounds, effective range, time until a gun can fire, reload and swap delays, and whether the target is exposed or behind a structure. A loaded SMG can follow a slow pump shot. A nearly empty SMG can give way to a rifle during a chase. The existing warning shots and fire delays still apply. Run `./bot-build/test-weapons` to check those decisions.
+
+## Healing and counterplay
+
+When the area seems quiet, bots can use medicine or shields in the open. For a recently seen opponent or nearby sound they check whether cover blocks both head and body from the remembered direction. An unidentified recent hit makes them more cautious. Long heals need a longer quiet interval than quick shields. If exposed, they can step behind nearby cover, build protection or defer the item. They check again during use and before spending it. Damage, a visible enemy or loss of protection can interrupt the heal.
+
+Bots prioritize an enemy they see using a heal within 45 m. Close healing sounds within 9 m can prompt investigation or extend the memory of a previously seen opponent. The human signal uses an active ability or a matching use animation when the ability state is unavailable. Holding a potion alone is insufficient. A healthy bot can push instead of waiting to peek or replacing the enemy wall. The bot still needs a clear shot to damage the player.
+
+Run `./bot-build/test-healing` to check the safety decisions and target weighting. Compare `[quiet]`, `[covered]`, `interrupts healing` and `notices a` in server logs. Confirm actual player ability and montage timing in a live match.
+
 ## Editing an exit
 
-A route crossing a wall can trigger an arch only when a trace hits that panel. New cover gets 1.65 seconds to settle. Storm escapes and bots already stuck can skip that wait. Window peeks wait for weapon readiness and a pause in incoming damage. Bots with a clear view keep their firing lane.
+Bots can open a wide corner with a single four-tile swipe or cut an L-shaped corner to leave a triangular opening. They favor the triangle near the edge of a panel or when ambushing. Both edits can be mirrored. A centered arch is a fallback. Before editing, bots check the approach, landing and reserved areas. After editing, they trace both edges of the opening at body and head height and steer through the clear lane for up to 2.25 seconds.
 
-Bots check whether the next stretch of their path crosses a recent wall they built. With a clear landing, they can edit an arch before getting stuck or convert a window into an exit. They remember the opening and steer through its center while the navigation mesh updates. A nearby threat can delay the edit unless the storm forces movement. If traversal fails, normal recovery resumes after 2.25 seconds. Run `./bot-build/test-arch` to check crossing, combat and alignment decisions.
+A wounded bot can finish an enclosed box with a roof and an inside ramp when it has enough materials. It keeps the wall closed during healing, checks for another usable item, then looks for a side exit away from the last known threat. It can leave with a loaded shotgun or SMG. A blocked exit gets a second collision check before the bot tries another panel. Damage and visible opponents interrupt recovery. Ordinary path edits still require an obstruction or a stuck bot, and fresh defensive walls have a short grace period outside storm escapes.
 
-## Forts at 50 players
+Run `./bot-build/test-arch` to check the decision rules. In server logs, compare `edits own wall` and `starts healing box exit` with `edited passage: crossed` or `edited passage: interrupted`. The latter two describe the observed position relative to the opening. Use a live match to check collision, ramp placement and orientation.
+
+## Forts during nearby fights and at 50 players
+
+Within 90 m of a human, seeing multiple nearby opponents or staying in contact with an opponent for 1.55 seconds can trigger a fort earlier. Ambush bots wait 2.4 seconds on single targets. These decisions use existing sight checks and still require an appropriate range, enough materials and room to build.
 
 At 50 survivors, including humans, armed bots start building on sustained contact in addition to taking damage and reloading. The compact layout uses a front wall, one or two side walls and a ramp. The wider layout adds a second firing position for six pieces total. Both leave the rear open. Bots move to the low end before placing the main ramp, then try to shoot over the wall. Retreats and recovery still use a quick shield or a closed box.
 
@@ -71,20 +112,26 @@ Run `./bot-build/test-endgame` to check the pursuit, support and placement rules
 
 ## Breaking cover and supports
 
-After losing sight of an opponent within 45 m, an armed bot can fire at an enemy build or a destructible wall along the remembered line for up to four seconds. The bot keeps its original reaction timer while shooting the obstruction. A sighting after more than a second triggers a fresh reaction. Doors and friendly builds stay available for interaction and edits.
+After losing sight, an armed bot checks the remembered firing lane before topping up its magazine. In local fights it can fire at hostile player builds within 65 m for up to 5.5 seconds, bounded by sight memory. Hearing a previously seen enemy healing can extend that window to ten seconds from the last sighting. Ordinary map walls and distant duels normally keep the four-second, 45 m limits. Rifles and SMGs can sustain longer bursts against player builds. The shots spend ammo, keep normal spread and have to hit the intended piece. The bot keeps its original reaction timer while shooting the obstruction. A sighting after more than a second triggers a fresh reaction. Doors and friendly builds stay available for interaction and edits.
 
 Against an elevated opponent, bots trace toward the bottom and sides of the build and favor weaker, lower enemy pieces near the last sighting. Each attempt normally lasts up to 2.6 seconds. The last ten opposing bots scan a wider area, favor rifles and SMGs against exposed supports and can commit for 3.6 seconds at a time within 90 m, for up to six seconds after losing sight. A support is an estimate based on visible geometry. The game decides whether the rest falls when a piece breaks. Remote bot duels skip this tactic.
 
-Run `./bot-build/test-instinct` for the decision checks. In a server log, search for `breach hit` and `support hit` to see which pieces took damage. The first 80 ordinary hits are logged per server process. Late support shots have a separate per-bot log timer.
+Run `./bot-build/test-instinct` and `./bot-build/test-breach` for the decision checks. In a server log, search for `breach hit` and `support hit` to see which pieces took damage. Each bot reports at most one such hit per second.
 
 ## Distant bot fights
 
-New fights between bots also depend on how far both opponents are from the nearest human. Within 90 m current targeting applies. During the first circle, about half of otherwise eligible initiators engage at 180 m, one in ten at 360 m, and two in a hundred at 700 m. Each bot keeps the same preference for a given opponent throughout the match. Storm progression expands that range. The distance rule exempts the last ten bots, human teammates, ongoing duels, self-defense and attempts to protect a revive.
+A nearby fight keeps normal speed when a human can plausibly see either bot. The server approximates this with a 90 m range, horizontal view direction and a trace to the human’s eye height. Within 12 m the trace alone is enough. Each bot checks at most once every 0.4 seconds and retains visibility for 1.25 seconds. This does not grant bots knowledge of a human target. The server cannot reproduce the exact third-person camera.
+
+Unseen AI opponents are less likely to start fights or investigate a burst, even in the next room. The range filter still uses the nearer participant, with a stable preference per opponent. Self-defense, protecting a revive and continuing an engagement bypass the initiation filter. A human participant, bots on a human team and the last ten bots are exempt from the extra pacing.
 
 Cautious armed bots can break contact for 3–6 seconds, using a single wall facing the threat when there is space and material. They continue moving away from its last visible position after breaking sight. Recent damage, low health and distance from the action favor withdrawal. Higher storm aggression favors standing and fighting.
 
-Bot-only encounters slow down beyond 90 m from the nearest human to either combatant. At 180 m the base delay is 1.8–3.4 seconds. In circle one, bots pause for 2.6 times that delay, rising to 5.4 times if the field is down to 65 bots. They fire one round per exchange past 135 m while the extra pacing is active. The survivor targets are 80, 60, 40 and 20 over the first four circles. This extra delay fades by circle five. Switching to close action or a player clears the delay. Briefly losing a target does not. The last ten bots fight at ordinary speed. Distance approximates what players can see.
+The survivor target moves from 100% of the observed starting bot population to 88%, 71%, 51% and 29% at the ends of circles one through four. For 99 bots, the aim is about 70 entering circle three. Falling behind this curve reduces unseen fight starts and lengthens pauses between shots. Ten percentage points below target gives the strongest response. The extra pacing ends at circle five. No damage or elimination is suppressed. Run `./bot-build/test-fear` to check the curve and targeting rules.
+
+During travel, bots check the next 2.15 m for unsupported drops. A turn along the edge requires ground under both the midpoint and the far end. When every direction looks unsafe the bot stops and retries. This applies to both navigation paths and direct steering. Run `./bot-build/test-navigation` for the turn selection checks.
 
 ## Storm progression
+
+Near the live storm edge, bots measure how far they move toward safety over 1.25 seconds. If they gain less than 1.6 m, they check the terrain one building tile ahead. A steep rise can trigger up to two connected stairs using the bot's own materials and the normal building rules. The bot walks up the stairs it placed while navigation updates. If it can't build, it looks for a short step on supported ground that brings it closer to safety. Longer detours remain available farther inside the circle.
 
 The aggression threshold for starting bot fights and investigating gunfire begins at 0.55×. Each completed circle adds 0.15×, up to 1.60× after seven circles. Holding and shrinking count together. With ten or fewer bots alive, the multiplier stays at or above 1.00×. The bot fight setting still controls the base threshold. Weapon damage and aim are unchanged.

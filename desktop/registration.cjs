@@ -3,6 +3,7 @@ const p=require('node:path')
 const {randomBytes,randomUUID}=require('node:crypto')
 const {setTimeout:wait}=require('node:timers/promises')
 const catalog=require('../catalog.json')
+const {usesCore}=require('./runtimes.cjs')
 
 const executable='FortniteGame\\Binaries\\Win64\\FortniteClient-Win64-Shipping.exe'
 const client='-epicapp=Fortnite -epicenv=Prod -epicportal -SkipPatchCheck'
@@ -69,8 +70,9 @@ function nativeFolder(root,dir){
 }
 
 async function applyBuild(root,s,data){
+ if(!usesCore(data.id))throw Error('No compatible Core runtime for this build.')
  let b=s.Builds.find(x=>String(x.Changelist)===data.id)
- if(!b&&catalog.some(x=>x.id===data.id)){
+ if(!b){
   b={Changelist:Number(data.id),ClientDlls:['Redirect','Client'],ServerDlls:['Redirect','Server'],CoreDefaultsAdded:false}
   s.Builds.push(b)
  }
@@ -88,6 +90,7 @@ async function applyBuild(root,s,data){
 async function registerInstalled(root,file,id,platform=process.platform){
  const item=catalog.find(b=>b.id===id)
  if(!item)throw Error('Unknown catalog build.')
+ if(!usesCore(id))throw Error('No compatible Core runtime for this build.')
  const basename='CL-'+id,folder=p.join(root,'builds',basename)
  const marker=p.join(folder,'.chapter1-managed')
  const actual=await fs.realpath(folder)

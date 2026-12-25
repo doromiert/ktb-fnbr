@@ -8,10 +8,11 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git -C "$src" archive "$commit" Directory.Build.props src/Core.Launcher.Hosting | tar -xf - -C "$work"
 mkdir "$work/test"
-cp tests/ServerOrder.cs "$work/test/"
-cp host/priority.patch "$work/"
+cp tests/ServerOrder.cs tests/RemixClient.cs host/ChapterRuntime.cs "$work/test/"
+cp ../catalog.json "$work/"
+cp host/priority.patch host/remix.patch "$work/"
 cd "$work"
-git apply priority.patch
+git apply priority.patch remix.patch
 cat >test/test.csproj <<'PROJECT'
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>

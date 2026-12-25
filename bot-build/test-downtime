@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+f=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+{
+cat <<'CPP'
+struct FVector { float X, Y, Z; };
+struct FMath { static float Abs(float x) { return x < 0 ? -x : x; } };
+// Test the memory ring along a single line, on two floors.
+float Dist2D(FVector a, FVector b) { return FMath::Abs(a.X - b.X); }
+CPP
+echo '#include "policy/KtbBotPolicy.h"'
+echo 'using namespace KtbBotPolicy;'
+sed -n '/^struct FLootSweep$/,/^};/p' "$f"
+cat <<'CPP'
+static_assert(ReserveGoal(0,false,false) > 220);
+static_assert(ReserveGoal(.9f,false,false) > ReserveGoal(.1f,false,false));
+static_assert(ReserveGoal(.9f,true,true) > ReserveGoal(.9f,true,false));
+static_assert(ScoutInterval(.9f,true) < ScoutInterval(.1f,false));
+static_assert(PropCost(550,250,42,1,true) < PropCost(200,100,5,1,true));
+static_assert(PropCost(500,100,30,-1,true) == 1.e9f);
+static_assert(PropCost(175,100,30,-1,true) < 1.e9f);
+static_assert(PropCost(350,100,0,1,false) == 1.e9f);
+static_assert(ContainerCost(1200,0,true,true,2100,1,1.85f) > ContainerCost(1700,0,true,true,2100,1));
+static_assert(ContainerCost(820,0,true,true,2100,1,1.85f) < ContainerCost(960,0,true,true,2100,1));
+int main()
+{
+    FLootSweep rooms{};
+    rooms.Visit({100,0,0},10);
+    rooms.Visit({150,0,0},15);
+    if (rooms.Cursor != 1 || rooms.LegCost({200,0,0},1200,20) <= 1) return 1;
+    if (rooms.LegCost({200,0,380},1200,20) != 1) return 2;
+    if (rooms.LegCost({200,0,0},175,20) != 1) return 3;
+    if (rooms.LegCost({200,0,0},1200,58) != 1) return 4;
+    for (int i=1;i<=5;++i) rooms.Visit({1000.f*i,0,0},16+i);
+    if (rooms.Find({150,0,0},23) || !rooms.Find({5000,0,0},23)) return 5;
+}
+CPP
+} | "${CXX:-c++}" -std=c++23 -x c++ - -o "$tmp/downtime"
+"$tmp/downtime"

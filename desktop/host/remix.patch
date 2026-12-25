@@ -1,0 +1,63 @@
+diff --git a/src/Core.Launcher.Hosting/Backend/BackendHost.cs b/src/Core.Launcher.Hosting/Backend/BackendHost.cs
+index fa7ce87..ea2d9b7 100644
+--- a/src/Core.Launcher.Hosting/Backend/BackendHost.cs
++++ b/src/Core.Launcher.Hosting/Backend/BackendHost.cs
+@@ -59,6 +59,9 @@ public enum BackendState
+ /// </summary>
+ public sealed partial class BackendHost : IAsyncDisposable
+ {
++    public string? KtbConfig { get; set; }
++    public string? MatchmakingPreload { get; set; }
++
+     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
+     private static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(2);
+     private static readonly TimeSpan StableAfter = TimeSpan.FromSeconds(60);
+@@ -306,11 +309,21 @@ public sealed partial class BackendHost : IAsyncDisposable
+             CreateNoWindow = true,
+             CreateNewProcessGroup = true,
+         };
++        if (MatchmakingPreload is { } preload)
++        {
++            info.ArgumentList.Add("--require");
++            info.ArgumentList.Add(preload);
++        }
+         info.ArgumentList.Add(Path.Combine("src", "main.js"));
+         info.ArgumentList.Add("--port");
+         info.ArgumentList.Add(target.Port.ToString());
+         info.ArgumentList.Add("--data");
+         info.ArgumentList.Add(target.DataFolder);
++        if (KtbConfig is { } config && !File.Exists(Path.Combine(target.Folder, "config.json")))
++        {
++            info.ArgumentList.Add("--config");
++            info.ArgumentList.Add(config);
++        }
+ 
+         Port = null;
+         Host = "127.0.0.1";
+diff --git a/src/Core.Launcher.Hosting/Dlls/DllStore.cs b/src/Core.Launcher.Hosting/Dlls/DllStore.cs
+index c99bccd..1581f91 100644
+--- a/src/Core.Launcher.Hosting/Dlls/DllStore.cs
++++ b/src/Core.Launcher.Hosting/Dlls/DllStore.cs
+@@ -26,6 +26,10 @@ public sealed class DllStore
+         _log = log;
+     }
+ 
++    // Set on this host instance before startup. Server and redirect keep their configured providers.
++    public string? KtbServer { get; set; }
++    public bool UseRemixClient { get; set; }
++
+     public string? ReleaseTag { get; private set; }
+ 
+     public void Configure(DllSettings settings)
+@@ -200,7 +204,10 @@ public sealed class DllStore
+         lock (_gate)
+         {
+             var name = CoreDlls.FileName(role);
+-            var path = _settings.Source == DllSource.Local ? CopyLocal(name) : FromRelease(name);
++            var path = UseRemixClient && role == DllRole.Client
++                ? Path.Combine(AppContext.BaseDirectory, "KtbRemix.dll")
++                : _settings.Source == DllSource.Local ? CopyLocal(name)
++                : role == DllRole.Server && KtbServer is { } server ? server : FromRelease(name);
+             if (PeImage.CheckX64(path, dll: true) is { } problem)
+             {
+                 throw new DllException(problem);

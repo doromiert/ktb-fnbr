@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+f=${KTB_BOT_SRC:-src}/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotController.cpp
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Stand in for the native class registry to check the filter even on builds
+# where a reflected class is absent.
+{
+cat <<'CPP'
+struct UClass {};
+UClass Floor, Roof, Stairs, Wall, Prop;
+bool Missing = false;
+constexpr bool Same(const wchar_t* a, const wchar_t* b)
+{
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+template<class T> T* FindObject(void*, const wchar_t* name)
+{
+    if (Missing) return nullptr;
+    if (Same(name, L"/Script/FortniteGame.BuildingStairs")) return &Stairs;
+    if (Same(name, L"/Script/FortniteGame.BuildingFloor")) return &Floor;
+    if (Same(name, L"/Script/FortniteGame.BuildingRoof")) return &Roof;
+    return nullptr;
+}
+struct UObject {
+    UClass* Type;
+    bool IsA(UClass* c) const { if (!c) __builtin_trap(); return c == Type; }
+};
+using ABuildingSMActor = UObject;
+using ABuildingWall = UObject;
+template<class T> T* Cast(UObject* p) { return p && p->IsA(&Wall) ? p : nullptr; }
+CPP
+sed -n '/^static bool IsStairPiece(/,/^}/p; /^static bool IsRoofPiece(/,/^}/p; /^static bool IsStructuralPiece(/,/^}/p' "$f"
+cat <<'CPP'
+int main(int argc, char**)
+{
+    Missing = argc > 1;
+    ABuildingSMActor floor{&Floor}, roof{&Roof}, stairs{&Stairs}, wall{&Wall}, prop{&Prop};
+    if (IsStructuralPiece(nullptr) || IsStairPiece(nullptr) || IsStructuralPiece(&prop)) return 1;
+    if (!IsStructuralPiece(&wall) || IsStairPiece(&wall)) return 2;
+    if (IsStructuralPiece(&floor) == Missing || IsStructuralPiece(&roof) == Missing) return 3;
+    if (IsStructuralPiece(&stairs) == Missing || IsStairPiece(&stairs) == Missing) return 4;
+    if (IsRoofPiece(&roof) == Missing || IsRoofPiece(&floor) || IsRoofPiece(&wall) || IsRoofPiece(nullptr)) return 6;
+    if (IsStairPiece(&floor) || IsStairPiece(&roof) || IsStairPiece(&prop)) return 5;
+}
+CPP
+} | "${CXX:-c++}" -std=c++17 -x c++ - -o "$tmp/harvest"
+"$tmp/harvest"
+"$tmp/harvest" missing
