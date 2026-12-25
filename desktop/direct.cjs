@@ -4,7 +4,8 @@ const {promisify}=require('node:util')
 const {execFile,spawn}=require('node:child_process')
 const {nativeFolder,registerInstalled,updateSettings}=require('./registration.cjs')
 const {seedBackend}=require('./backend-defaults.cjs')
-const {runtime,releases,bundle,chapterReady,radarnite,radarBuild,imports}=require('./runtimes.cjs')
+const {runtime,releases,bundle,chapterReady,radarnite,radarBuild,linkRadarBuild,imports,client}=require('./runtimes.cjs')
+const {linkedLauncher}=require('./linked-launcher.cjs')
 const execute=promisify(execFile)
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const unit='fortnite-ch1-launcher'
@@ -80,18 +81,31 @@ async function ensureBackend(root,settings,exec,ready,desktop){
  throw Error('The local backend did not become ready. Check Backend in Logs.')
 }
 function windowless(host,...args){
+ return startProcess(host,args,{windowsHide:true})
+}
+function startProcess(host,args,options){
  return new Promise((resolve,reject)=>{
-  const child=spawn(host,args,{windowsHide:true,detached:true,stdio:'ignore'})
+  const child=spawn(host,args,{...options,detached:true,stdio:'ignore',shell:false})
   child.once('error',reject)
   child.once('spawn',()=>{child.unref();resolve()})
  })
 }
-async function direct({root,file,id,opts={},protonPaths,remix=false,host=hostFile,platform=process.platform,exec=execute,run=windowless,ready=backendReady}){
+async function externalGame(root,id){
+ const managed=p.join(root,'builds','CL-'+id)
+ const valid=async dir=>dir&&(await fs.stat(p.join(dir,'Engine')).catch(()=>null))?.isDirectory()&&
+  await fs.stat(p.join(dir,...client)).then(s=>s.isFile()&&s.size>0,()=>false)
+ if(await valid(managed))return fs.realpath(managed)
+ const local=(await imports(root))[id]
+ if(await valid(local))return fs.realpath(local)
+ throw Error('Game folder unavailable. Check CL-'+id+' in Manage.')
+}
+async function direct({root,file,id,profile,opts={},protonPaths,remix=false,host=hostFile,platform=process.platform,exec=execute,run=windowless,ready=backendReady,start=startProcess}){
  if(!['linux','win32'].includes(platform))throw Error('Playing requires Windows or Linux with Proton.')
  if(typeof id!=='string'||!/^\d+$/.test(id))throw Error('Invalid build')
  if(remix&&id!=='4019403')throw Error('KTB Remix requires Season 3 v3.6 (CL-4019403).')
  const provider=runtime(id)
- if(!provider||provider==='archive')throw Error('No compatible match runtime for this build.')
+ const linked=provider==='archive'&&await linkedLauncher(profile,id,platform,true)
+ if(!provider||(provider==='archive'&&!linked))throw Error('No compatible match runtime for this build.')
  const chapter=provider==='core'
  if(platform==='linux'){
   if(await isRunning(exec,unit))throw Error('Core is already running. Close it before switching builds.')
@@ -99,12 +113,30 @@ async function direct({root,file,id,opts={},protonPaths,remix=false,host=hostFil
   const {stdout}=await exec('tasklist.exe',['/FO','CSV','/NH'],{windowsHide:true,timeout:5000})
   if(/^"(?:CoreLauncher|KtbHost|RadarniteLauncher|FortniteClient-Win64-Shipping)\.exe"/im.test(stdout))throw Error('Close the running game and Core before switching builds.')
  }
+ if(linked){
+  const game=await externalGame(root,id)
+  const env={KTB_BUILD:id,KTB_VERSION:releases.get(id).v,KTB_GAME_DIR:linked.proton?'Z:'+game.replaceAll('/','\\'):game}
+  if(platform==='win32'){
+   await start(linked.path,[],{cwd:p.dirname(linked.path),env:{...process.env,...env}})
+  }else if(linked.proton){
+   const args=linuxArgs(root,linked.path,id,opts,await protonPaths())
+   if(process.env.APPIMAGE)args[args.length-1]=(await persistentHost(root)).script
+   args.splice(-1,0,'--setenv=KTB_RUNTIME=linked','--setenv=KTB_VERSION='+env.KTB_VERSION,'--setenv=KTB_GAME_DIR='+env.KTB_GAME_DIR)
+   await exec('systemd-run',args)
+  }else{
+   await exec('systemd-run',['--user','--unit='+unit,'--collect','--expand-environment=no',
+    '--working-directory='+p.dirname(linked.path),...Object.entries(env).map(([k,v])=>'--setenv='+k+'='+v),'--',linked.path])
+  }
+  return 'Opening '+linked.name+' for v'+env.KTB_VERSION
+ }
  if(provider==='radarnite'){
   const radar=await radarnite(root,platform),b=releases.get(id)
-  const dir=p.join(root,'builds','CL-'+id)
-  if(!await radarBuild(radar,dir,b)&&!await radarBuild(radar,(await imports(root))[id]||dir,b))
+  let dir=p.join(root,'builds','CL-'+id)
+  if(!await radarBuild(radar,dir,b))dir=(await imports(root))[id]
+  if(!dir||!await radarBuild(radar,dir,b))
    throw Error('Set Radarnite’s builds folder to the parent of CL-'+id+' and install its Windows launcher first.')
   if(b.v==='17.50'&&radar.botsAI)throw Error('Radarnite reports a 17.50 server crash with Bots AI. Turn off that option in Radarnite before playing.')
+  if(radar.managed)await linkRadarBuild(radar,dir,b)
   if(platform==='win32')await run(radar.exe,'--play','CL-'+id)
   else{
    const args=linuxArgs(root,radar.exe,id,opts,await protonPaths())

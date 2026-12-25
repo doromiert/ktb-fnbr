@@ -6,7 +6,7 @@ function remixCard(){
  const [style,label]=remixButton()
  let action
  if(job?.key===b.id&&job.op==='download')action=act('pause-'+b.id,'<span></span><small></small>','play transfer-button')
- else if(!b.installed)action=act((managementOnly?'version-':'start-download-')+b.id,icon('download')+(b.partial?' RESUME':' DOWNLOAD'),'play')
+ else if(!b.installed)action=act('version-'+b.id,icon('download')+(b.partial?' RESUME':' DOWNLOAD'),'play')
  else action=act('remix-manage','Manage','blue')+(managementOnly?act('reveal-'+b.id,'FINDER','play'):
   '<button class="'+style+'" data-remix-play data-act="remix-play">'+label+'</button>')
  return '<article class="tile remix-card" tabindex="0" aria-label="KTB Remix, Season 3 v'+esc(b.v)+'" style="--season-hue:273">'+

@@ -1,4 +1,4 @@
-{ lib, stdenvNoCC, nodejs_24, electron, makeWrapper, python3, curl, bubblewrap, _7zz
+{ lib, stdenvNoCC, nodejs_24, electron, makeWrapper, python3, curl, bubblewrap, _7zz, clamav
 , ktbRoot ? ../..
 , ktbHost ? if builtins.pathExists (ktbRoot + "/session-host") then ktbRoot + "/session-host" else null
 , localArt ? null
@@ -17,7 +17,7 @@ let
     path = localArt;
     name = "ktb-local-art";
     filter = path: type: type == "regular"
-      && builtins.match "([1-9]|10|athena)[.]jpg|BurbankBigCondensed-Black[.]otf" (baseNameOf path) != null;
+      && builtins.match "([0-9]|[1-3][0-9]|4[0-4]|athena)[.]jpg|BurbankBigCondensed-Black[.]otf" (baseNameOf path) != null;
   };
 in stdenvNoCC.mkDerivation {
   pname = "ktb-desktop";
@@ -30,7 +30,7 @@ in stdenvNoCC.mkDerivation {
       in if type == "directory" then builtins.elem rel [ "desktop" "desktop/assets" "desktop/packaging" ]
         else type == "regular" && (
           builtins.elem rel [
-            "catalog.json" "launch-in-steam" "manager.py" "parallel.py" "graphics.py"
+            "catalog.json" "download-sources.json" "launch-in-steam" "manager.py" "parallel.py" "graphics.py"
             "desktop/start-linux" "desktop/install.py" "desktop/art.json"
             "desktop/index.html" "desktop/package.json"
             "desktop/packaging/icon.cjs" "desktop/packaging/stage.cjs" "desktop/packaging/ktb.desktop"
@@ -61,7 +61,7 @@ in stdenvNoCC.mkDerivation {
     makeWrapper ${electron}/bin/electron "$out/bin/ktb" \
       --set KTB_MANAGED 1 \
       --add-flags "--class=ktb $out/share/ktb" \
-      --prefix PATH : ${lib.makeBinPath [ python3 curl bubblewrap _7zz ]}
+      --prefix PATH : ${lib.makeBinPath [ python3 curl bubblewrap _7zz nodejs_24 clamav ]}
     runHook postInstall
   '';
   meta = {

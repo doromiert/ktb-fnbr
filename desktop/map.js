@@ -17,7 +17,7 @@ function renderMap(root,matches,art='local/athena.jpg'){
   q('.island').insertAdjacentHTML('afterbegin','<div class="gridlabels">'+Array.from({length:10},(_,i)=>'<span style="left:'+(7.16+i*9.52)+'%;top:1.25%">'+String.fromCharCode(65+i)+'</span><span style="left:1.25%;top:'+(7.16+i*9.52)+'%">'+(i+1)+'</span>').join('')+'</div>')
  }
  q('img').src=art
- select.innerHTML=matches.map((m,i)=>'<option value="'+i+'">'+m.clock+' · '+m.events.length+' deaths · '+(m.season?'S'+m.season:'archive')+'</option>').join('')
+ select.innerHTML=matches.map((m,i)=>'<option value="'+i+'">'+m.clock+' · '+m.events.length+' deaths · '+(m.season!=null?'S'+m.season:'archive')+'</option>').join('')
  let m,events,chosen,timer
  function stop(){clearInterval(timer);timer=null;play.textContent='▶ Play'}
  function load(){

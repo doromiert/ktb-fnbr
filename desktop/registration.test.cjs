@@ -22,6 +22,15 @@ async function setup(t,key=id){
  await fs.writeFile(file,JSON.stringify(base))
  return {root,file,base,folder,exe,read:async()=>JSON.parse(await fs.readFile(file,'utf8'))}
 }
+test('Season zero registers the pre-1.8 client in Core without changing the selected build',async t=>{
+ const key='3700114'
+ const {root,file,base,read}=await setup(t,key)
+ await registerInstalled(root,file,key)
+ const s=await read()
+ assert.equal(s.SelectedBuild,base.SelectedBuild)
+ assert.equal(s.Builds.at(-1).Changelist,Number(key))
+ assert.equal(s.Builds.at(-1).Name,'Fortnite 1.7.2 (CL-3700114)')
+})
 test('Register exactly once and keep the player, selected build and custom settings',async t=>{
  const {root,file,base,read}=await setup(t)
  const c=p.join(root,'compat','pfx','drive_c')

@@ -18,7 +18,7 @@ const write=async(f,obj)=>{
  await fs.rename(tmp,f)
 }
 const {windowsDefaults,fields,nativeFolder,applyBuild,updateSettings,registerInstalled}=require('./registration.cjs')
-const {releases,usesCore,imports,addFolder}=require('./runtimes.cjs')
+const {releases,usesCore,imports,addFolder,runtime}=require('./runtimes.cjs')
 const currentPort=async()=>(await currentGame())?.chapterBackend?5596:5595
 const redact=s=>s.replace(/((?:auth_password|password|authorization|access_token|refresh_token|client_secret|token)["']?\s*[:=]\s*)(?:"[^"]*"|[^\s,]+)/ig,'$1[hidden]').replace(/Bearer\s+\S+/gi,'Bearer [hidden]')
 async function config(){
@@ -122,7 +122,7 @@ async function launch(id,protonPaths,remix){
  if(launching)throw Error('A game is already starting.')
  launching=true
  try{
-  return await require('./direct.cjs').direct({root,file,id,protonPaths,remix,opts:(await profiles())[id]||{}})
+  return await require('./direct.cjs').direct({root,file,id,protonPaths,remix,profile:app.getPath('userData'),opts:(await profiles())[id]||{}})
  }finally{launching=false}
 }
 module.exports=(win,protonPaths,transfers)=>{
@@ -147,9 +147,12 @@ module.exports=(win,protonPaths,transfers)=>{
      return local?null:url
     }))
     case 'graphics':return process.platform==='linux'?await require('./graphics.cjs').graphics(root,arg):null
+    case 'scanner-info':return (await require('./malware.cjs').findScanner()).name
     case 'transfer-info':{
      const build=require('../catalog.json').find(b=>b.id===arg)
      if(!build)throw Error('Unknown build.')
+     if(build.format==='buildpatch')return {source:'download.epicgames.com',
+      cache:require('./buildpatch-install.cjs').stagingPath(root,build),install:p.join(root,'builds','CL-'+build.id)}
      return {source:new URL(build.url).hostname,cache:p.join(root,'cache','desktop'),install:p.join(root,'builds','CL-'+build.id)}
     }
     case 'import-folder':case 'forget-folder':{
@@ -168,21 +171,42 @@ module.exports=(win,protonPaths,transfers)=>{
      installing=new AbortController()
      const report=message=>{if(!win.isDestroyed())win.webContents.send('chapter-progress',message)}
      try{
-      await require('./chapter-install.cjs').installChapter(root,arg,report,installing.signal)
-      return 'Chapter runtime ready.'
+      const radar=runtime(arg)==='radarnite'
+      const {installChapter,installRadarnite}=require('./chapter-install.cjs')
+      await (radar?installRadarnite:installChapter)(root,arg,report,installing.signal)
+      return radar?'Radarnite ready.':'Chapter runtime ready.'
      }catch(e){if(installing.signal.aborted)throw Error('Runtime setup cancelled.');throw e}
      finally{installing=null}
     }
     case 'cancel-chapter':installing?.abort();return
+    case 'link-launcher':case 'unlink-launcher':{
+     if(runtime(arg)!=='archive'||process.platform==='darwin')throw Error('Unknown external build.')
+     let exe=null
+     if(op==='link-launcher'){
+      const result=await dialog.showOpenDialog(win,{properties:['openFile'],
+       title:'Select a trusted match launcher for CL-'+arg,
+       filters:process.platform==='win32'?[{name:'Windows applications',extensions:['exe']}]:[]})
+      if(result.canceled)return false
+      exe=result.filePaths[0]
+     }
+     await require('./linked-launcher.cjs').linkLauncher(app.getPath('userData'),arg,exe)
+     return true
+    }
     case 'open-radarnite':
      await shell.openExternal('https://github.com/Radarnite/radarnite-launcher/releases')
+     return true
+    case 'live-cloud':case 'live-store':
+     await shell.openExternal(op==='live-cloud'?'https://www.xbox.com/play/games/fortnite/BT5P2X999VH2':'https://store.epicgames.com/p/fortnite')
      return true
     case 'open-installs':case 'open-cache':case 'reveal':{
      let dir=p.join(root,'builds')
      if(op==='reveal'){
       if(!releases.has(arg))throw Error('Unknown build.')
       dir=await module.exports.buildFolder(arg)
-     }else if(op==='open-cache')dir=p.join(root,'cache','desktop')
+     }else if(op==='open-cache'){
+      const b=releases.get(arg)
+      dir=b?.format==='buildpatch'?require('./buildpatch-install.cjs').stagingPath(root,b):p.join(root,'cache','desktop')
+     }
      else await fs.mkdir(dir,{recursive:true})
      const folder=await fs.lstat(dir).catch(e=>{if(e.code!=='ENOENT')throw e})
      if(!folder?.isDirectory())throw Error(op==='open-cache'?'Download folder unavailable.':'Build folder missing.')

@@ -1,0 +1,47 @@
+--- a/bots.h
++++ b/bots.h
+@@ -11,0 +12 @@
++#include "KtbRadarnitePolicy.h"
+@@ -970,0 +972 @@
++		KtbRadarnite::HealthHistory KtbHealth;
+@@ -1200,0 +1203 @@
++				const float KtbFear = S.KtbHealth.observe(Pawn->GetHealth(), Now);
+@@ -1233 +1236,2 @@
+-					if (D >= BestD)
++					const float Cost = KtbRadarnite::threat(D, Other == S.Enemy);
++					if (Cost >= BestD)
+@@ -1243 +1247 @@
+-					Best = Other, BestD = D;
++					Best = Other, BestD = Cost;
+@@ -1258 +1262 @@
+-					float Keep = bMelee ? 150.f : 800.f;
++					float Keep = KtbRadarnite::spacing(bMelee, KtbFear);
+@@ -1266 +1270 @@
+-					// loot: the nearest wanted pickup within 50 m while the bot has no usable gun; taken when on it
++					// Rank wanted pickups within 50 m. Interaction still uses the actual distance.
+@@ -1272,0 +1277 @@
++						float BestCost = 5000.f;
+@@ -1282,3 +1287,14 @@
+-							if (D < BestP && std::abs(PL.Z - Loc.Z) < 600 && std::find(S.LootSkip.begin(), S.LootSkip.end(), (void*)P) == S.LootSkip.end() &&
+-								WantsPickup(Inv, P->GetPrimaryPickupItemEntry()->GetItemDefinition()))
+-								Want = P, BestP = D;
++							const float Dz = static_cast<float>(PL.Z - Loc.Z);
++							if (!KtbRadarnite::inSearch(D, Dz) || std::find(S.LootSkip.begin(), S.LootSkip.end(), (void*)P) != S.LootSkip.end())
++								continue;
++							auto Entry = P->GetPrimaryPickupItemEntry();
++							auto Def = Entry ? Entry->GetItemDefinition() : nullptr;
++							if (!WantsPickup(Inv, Def))
++								continue;
++							const float Cost = KtbRadarnite::travel(D, Dz, IsRanged(Def));
++							if (Cost >= 0.f && Cost < BestCost)
++							{
++								Want = P;
++								BestP = D;
++								BestCost = Cost;
++							}
+@@ -1287 +1303 @@
+-						if (Want && BestP < 200 && std::abs(Want->GetActorLocation().Z - Loc.Z) < 250)
++						if (Want && KtbRadarnite::canTake(BestP, Want->GetActorLocation().Z - Loc.Z))
+@@ -1313 +1329 @@
+-					else if (!S.bHasGoal || Dist2D(S.Goal, Loc) < 300 || Now - S.GoalSince > 90)
++					else if (!S.bHasGoal || KtbBotPolicy::WalkArrived(Dist2D(S.Goal, Loc), S.Goal.Z - Loc.Z, 300.f) || Now - S.GoalSince > 90)

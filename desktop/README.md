@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.11
+# KTB desktop · beta-1.12
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -8,12 +8,31 @@ On Windows, drag the KTB header to move the window or double-click it to maximiz
 
 ## Chapter support
 
+Every season from **Season 0** through **Fortnite Infinite** has a download in the install manager. Choose **Download**, pick a version and confirm the transfer. Importing an existing folder is optional. Some older hotfixes have no complete public source and appear only in the optional folder picker.
+
+* **Season 0** offers [v1.7.2, CL-3700114](https://archive.org/details/fn-v0-archive), the Windows preseason client from before [the v1.8 storm wall update](https://www.fortnite.com/news/fortnitemares-update-1-8-patch-notes). It registers through the same Core path as other Chapter 1 builds.
 * **Season 3 Remix** uses v3.6 (CL-4019403) and its own client settings. Launch it from **KTB Remix**. The regular Season 3 card still launches stock play.
 * **Chapter 2 with KTB bots** supports 26 specific builds from 11.00 through 14.00. Download the build, then select **Set up → Install runtime** on Windows or Linux. KTB verifies the chapter bundle and installs it under `runtimes/core-chapters` in the KTB root. This leaves Chapter 1 and its settings in place. If setup reports a pre-existing, incomplete bundle, close the chapter session and move that directory aside before retrying.
-* **Radarnite** marks builds handled by the optional [Radarnite launcher](https://github.com/Radarnite/radarnite-launcher). Install it in the default Windows location, inside the KTB Proton prefix on Linux. In Radarnite select the folder containing the `CL-<number>` directories, then use **Check again** in KTB. The external launcher supplies its own server and bots. KTB bot options do not apply. Builds from 16 through 19 are experimental. Disable BotsAI in Radarnite for 17.50.
-* **Install only** means KTB can manage the files but has no matching session host. For local builds choose **Add local build** and select the directory containing both `Engine` and `FortniteGame`. Removing a local reference keeps the original files.
+* **Radarnite** covers other known changelists from 11.x through 19.x. Select **Set up → Install runtime** to download and verify [Radarnite 3.0.13](https://github.com/Radarnite/radarnite-launcher/releases/tag/v3.0.13). KTB keeps the portable runtime in `runtimes/radarnite`. Pressing Play links only the selected build into its library, without copying game files. KTB can also detect an existing default installation pointing to a folder of `CL-<number>` directories. Radarnite supplies its own bots. Match support for 16.x through 19.x is experimental. Keep Bots AI off for 17.50.
+* **Install only** means the build has no bundled match host. Use **Download** to install it. To reuse an existing copy, choose **Add local build** and select a folder containing both `Engine` and `FortniteGame`. Removing a local reference keeps the original files.
+* **Link** lets you choose a trusted launcher already configured for that exact changelist. **Open** starts it after confirmation. A changed executable must be selected again. KTB passes `KTB_BUILD` (numeric changelist), `KTB_VERSION` and `KTB_GAME_DIR` in the environment. The selected application is responsible for compatibility, hosting and bots. Manage lets you change or unlink it.
+* **Play live** opens the current game through Xbox Cloud Gaming or Epic. It does not launch a historical build or a KTB match.
+
+The [Radarnite](../bot-build/adapters/radarnite/) and [Velora](../bot-build/adapters/velora/) source adapters test individual decisions from KTB's bot policy. Neither is included in the downloaded servers.
 
 KTB selects the runtime by changelist. Two builds with the same version label can need different hosts. The chapter add-on contains the host, server, client components and local backend. It contains no game installation or news and tournament artwork. Some optional menu tiles can be blank. For source builds see [chapter runtime](../patches/README.md#chapter-runtime).
+
+## Verify the portable launcher
+
+The optional scanner test uses an existing copy of the pinned portable ZIP and 7-Zip. Run it from the desktop directory with a new, empty destination path. The test creates temporary client version markers and verifies that the launcher's own scanner reports the exact version, changelist and advertised match status for every assigned build. It never starts a match.
+
+On Linux, point KTB_TEST_7ZIP at 7zz and use an isolated Wine prefix with a display. Run the scanner in the same Wine environment as the test library, with its normal Z drive mapping.
+
+```sh
+node packaging/check-radarnite.cjs prepare "$ZIP" "$NEW_DIRECTORY"
+wine "$NEW_DIRECTORY/runtimes/radarnite/RadarniteLauncher.exe" --scan > "$NEW_DIRECTORY/scan.log"
+node packaging/check-radarnite.cjs verify "$NEW_DIRECTORY/scan.log"
+```
 
 ## Playing a match
 
@@ -46,17 +65,32 @@ If the game closes mid-match, **Logs → Last client exit** shows the build, exi
 
 ### Install Manager
 
+Select **Download** or **Resume** on a version to see its sources. **Auto** tests up to 512 KiB per mirror, starts with the fastest response and tries other hosts on request failure. The comparison includes connection setup and ends after six seconds. Speeds are estimates. Disable **Settings → Downloads → Test mirror speeds on open** to run comparisons only when you choose **Test speeds**.
+
+Choose a specific host to keep game data on that mirror. KTB remembers the choice for that changelist and skips automatic speed tests on subsequent opens. Pause and resume to change hosts while keeping saved progress. The metadata and antivirus updates have separate sources. A mirror change always keeps the selected game version.
+
+* **Archive builds** offer regional [Internet Archive](https://archive.org/developers/md-read.html) hosts. For 75 matching builds, including Season 3 v3.6, you can also choose [Reboot](https://builds.rebootfn.org/versions.json). Some ZIPs contain the original 7z as a stored member. KTB requests that member directly and verifies the assembled archive against the same catalog hash.
+* **BuildPatch downloads** offer Epic, Fastly and Akamai routes. All three rely on Epic keeping the underlying chunks available. The file list can come from GitHub or jsDelivr at the same pinned revision.
+
+**Malware checks** run on staged game files and downloaded chapter runtimes before KTB makes them available. A detection, scanner error or interrupted scan stops installation. Resume to retry after resolving an error. For a detection, clear the saved download and review the source before retrying. These checks cover new installs. They do not rescan existing or manually linked folders.
+
+* Windows uses [Microsoft Defender](https://learn.microsoft.com/en-us/defender-endpoint/command-line-arguments-microsoft-defender-antivirus). Keep it enabled for downloads.
+* Linux and macOS use [ClamAV](https://docs.clamav.net/manual/Usage/Scanning.html). The Nix package includes it. Other installations need `clamscan` and `freshclam` on PATH. KTB also checks the standard Homebrew locations on macOS. First use downloads about 110 MB of [official signatures](https://docs.clamav.net/manual/Usage/SignatureManagement.html). KTB checks for updates every 12 hours when scanning and rejects definitions older than seven days.
+* ClamAV scans programs and other nonempty files. Large Unreal data containers over 64 MiB in `FortniteGame/Content/Paks` normally receive the integrity check alone. Files with executable or ZIP headers stay on the scan list. KTB blocks files on that list over 1.5 GiB and requires the scanner to account for every listed file. A clean scan cannot guarantee safety. Only use sources you trust and are entitled to use.
+
 **Windows x64** uses the portable EXE. Choose a season, click **Download**, select a version, then click **Play** when installed. KTB also registers older managed downloads when you first play them. Close the separate Core Launcher if it is running.
 
 On a clean PC, KTB creates a local player with a generated name and password and enables one Battle Royale server. Use **Player profile** to change the name or password. Existing profiles, remote connections and custom launch settings are preserved. The first launch requires internet access while the host installs Core components, Node.js and the local backend. Watch the footer for progress or open **Logs → Launcher**.
 
-**macOS** downloads, resumes, verifies, extracts and deletes managed builds directly. Choose **Finder** to open the installed folder. These archives contain the Windows client. KTB cannot run that executable natively on macOS.
+**macOS** downloads, resumes, verifies, extracts and deletes managed builds directly. Choose **Finder** to open the installed folder. These builds contain the Windows client. KTB cannot run that executable natively on macOS.
+
+**Epic CDN downloads** use pinned [Windows file manifests](https://github.com/polynite/fn-releases) and the BuildPatch format. KTB checks the manifest against its catalog SHA-256, verifies each chunk, and checks every assembled file before publishing the installation. Files are staged in the builds folder, so the free-space estimate covers one full installation and a small reserve. The download amount is an estimate based on compressed chunk sizes. A different container header on the CDN can change it slightly. Resume reuses saved pieces. If the CDN has retired part of a version, choose another version. KTB never requires an import to install a season.
 
 Windows and macOS package their own 7-Zip extractor, license and corresponding source in `resources/ktb-tools`. Packaging fetches pinned [7-Zip 26.06 archives](https://github.com/ip7z/7zip/releases/tag/26.06) and checks their SHA-256 digests. For offline packaging set `KTB_7ZIP_ARCHIVES` to a directory containing those upstream archives. Installed game files default to `~/Games/Fortnite-S1/builds/CL-<number>` on every platform.
 
-**Settings → Downloads → Parallel connections** applies to Windows, macOS and Linux. The default is 8. Enter a positive whole number with no fixed launcher maximum. Use 1 for sequential downloads. Pause and resume to apply a change to an active download. KTB reuses saved data and verifies the assembled archive. Actual concurrency depends on remaining work, system resources and server support. More connections may not improve throughput.
+**Settings → Downloads → Parallel connections** applies to Windows, macOS and Linux. The default is 8. Enter a positive whole number or use 1 for sequential downloads. Pause and resume to apply a change to an active download. KTB reuses saved data and verifies the assembled files. BuildPatch keeps up to 64 chunks in flight to limit memory use. Actual concurrency depends on remaining work, system resources and server support. More connections may not improve throughput.
 
-**Linux** requires Python 3, curl, 7zz and bwrap. The tool also checks `$KTB_HOME/zip-env/bin` and `$KTB_HOME/bubble-env/bin` for the local extraction helpers. Use community archives only when you trust their source and have permission to use them. The catalog checksum verifies download integrity. It cannot verify the publisher.
+**Linux** requires Python 3, curl, 7zz, bwrap and ClamAV. The tool also checks `$KTB_HOME/zip-env/bin` and `$KTB_HOME/bubble-env/bin` for the local extraction helpers. The catalog checksum checks transfer integrity. It cannot verify the publisher.
 
 On **Seasons**, choose **Open installs folder** to see all KTB-managed builds. On Windows this defaults to `%USERPROFILE%\Games\Fortnite-S1\builds`. During a download, click the footer progress to see the source host and open either the temporary download folder or the installs folder.
 
@@ -119,7 +153,7 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.11 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.11/KTB-0.1.0-beta.1.11-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. ZenOS users can use the companion `ktb.zpkg` recipe from the same release.
+The [beta-1.11 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.11/KTB-0.1.0-beta.1.11-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
 
 From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. The package accepts only `KtbHost.exe`, `LICENSE` and the optional Remix client and notices from that directory.
 

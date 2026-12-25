@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Test the adapter, optionally compiling the reviewed server's decision block."""
+from pathlib import Path
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+ADAPTER = ROOT / "adapters/radarnite"
+
+
+def compile_test(path, case):
+    exe = path / "test"
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
+                    "-Werror", "-pedantic-errors", "-I", str(path), "-I", str(ADAPTER),
+                    "-I", str(ROOT / "policy"), str(case), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+
+
+def overlay(source, dest, valid=True):
+    run = subprocess.run([sys.executable, "-B", str(ADAPTER / "stage.py"),
+                          str(source), str(dest)], capture_output=True, text=True)
+    if (run.returncode == 0) != valid:
+        raise RuntimeError(f"Unexpected result preparing {source.name}: {run.stderr}")
+
+
+def exercise(root, source):
+    out = root / "headers"
+    # Test the Windows checkout case, preserving the original file.
+    original = source.read_bytes()
+    crlf = root / "bots.h"
+    crlf.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    overlay(crlf, out)
+    assert source.read_bytes() == original
+    assert {f.name for f in out.iterdir()} == {"bots.h", "KtbBotPolicy.h", "KtbRadarnitePolicy.h"}
+    text = (out / "bots.h").read_text()
+    overlay(source, out, valid=False)
+    assert (out / "bots.h").read_text() == text
+    assert (out / "KtbBotPolicy.h").read_bytes() == (ROOT / "policy/KtbBotPolicy.h").read_bytes()
+
+    def between(start, end):
+        pos = text.index(start, text.index("struct SteerState"))
+        return text[pos:text.index(end, pos)]
+
+    # Run the actual patched decisions, replacing the engine visibility query
+    # with a test observation. No game code or assets are needed at run time.
+    state = between("struct SteerState", "\n\t};") + "\n};\n"
+    health = between("const float KtbFear", "\n")
+    combat = between("auto MyPS = Cast<AFortPlayerStateAthena>(C->GetPlayerState());",
+                     "if (FocalPointFn)")
+    check = combat.index("if (SightFn)")
+    after = combat.index("Best = Other, BestD = Cost;", check)
+    decisions = health + "\n" + combat[:check] + "if (!Other->visible) continue;\n" + combat[after:] + "}\n"
+    (out / "steer.inc").write_text(state)
+    (out / "decisions.inc").write_text(decisions)
+    compile_test(out, ADAPTER / "steering-test.cpp")
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("bots", type=Path, nargs="?", help="Unmodified bots.h for the pinned integration test")
+args = parser.parse_args()
+with tempfile.TemporaryDirectory(prefix="ktb-port-test-") as directory:
+    work = Path(directory)
+    compile_test(work, ADAPTER / "policy-test.cpp")
+    unknown = work / "unreviewed.h"
+    unknown.write_text("#pragma once\n")
+    overlay(unknown, work / "rejected", valid=False)
+    assert not (work / "rejected").exists()
+    if args.bots:
+        exercise(work, args.bots)
+    print("Radarnite policy tests passed" + (" with the staged 14.x decision block" if args.bots else ""))

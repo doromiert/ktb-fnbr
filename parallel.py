@@ -1,5 +1,6 @@
-import concurrent.futures,json,os,shutil,subprocess,threading,time
+import concurrent.futures,json,os,re,shutil,subprocess,tempfile,threading,time
 from pathlib import Path
+from urllib.parse import urlsplit
 def pieces(a):return a.with_suffix('.parts')
 def saved(a):
  try:
@@ -54,6 +55,8 @@ def download(a,r,j):
  plan,workers=plan_parts(a,r['size'],connections)
  abort=threading.Event()
  progress=threading.Lock()
+ routes=list(r.get('routes') or [r['url']])
+ j['source']=urlsplit(routes[0]).hostname
  j['connections']=0
  def part(segment):
   with progress:j['connections']+=1
@@ -66,18 +69,44 @@ def download(a,r,j):
  def fetch_part(segment):
   left,end,i=segment
   f=p/f'{i}.part'
+  tried=set()
   for attempt in range(5):
    if abort.is_set() or j['stop']:return
    offset=left+(f.stat().st_size if f.exists() else 0)
    if offset==end:return
    if offset>end:raise ValueError('Invalid segment length')
-   with f.open('ab') as out,subprocess.Popen(['curl','-q','--proto','=https','-fsSL','--connect-timeout','15','--speed-limit','4096','--speed-time','30','--max-filesize',str(end-offset),'-r',f'{offset}-{end-1}',r['url']],stdout=out) as proc:
-    while proc.poll() is None:
-     if j['stop'] or abort.is_set():
-      proc.terminate();proc.wait();return
-     time.sleep(.15)
+   with progress:
+    url=next(u for u in routes if u not in tried)
+    tried.add(url)
+   flags='-fsSL' if url==r['url'] else '-fsS'
+   backup=r.get('backup',{})
+   wrapped=backup.get('url')==url and backup.get('offset')
+   base=backup['offset'] if wrapped else 0
+   total=backup['size'] if wrapped else r['size']
+   span=f'{offset+base}-{end+base-1}'
+   with tempfile.NamedTemporaryFile(dir=p,prefix='headers-') as headers,f.open('ab') as out:
+    cmd=['curl','-q','--proto','=https',flags,'--connect-timeout','15','--speed-limit','4096',
+         '--speed-time','30','--max-filesize',str(end-offset),'--dump-header',headers.name,'-r',span,url]
+    with subprocess.Popen(cmd,stdout=out) as proc:
+     while proc.poll() is None:
+      if j['stop'] or abort.is_set():
+       proc.terminate();proc.wait();break
+      time.sleep(.15)
+    # Keep interrupted bytes only when the server really served this range.
+    # A bad redirect or ignored offset must not contaminate the next mirror.
+    response=headers.read(128*1024).decode('latin1').replace('\r','').rstrip().split('\n\n')[-1]
+    valid=re.match(r'^HTTP/\S+\s+206\b',response) and re.search(
+     rf'^content-range:\s*bytes {span}/{total}\s*$',response,re.I|re.M)
+    if not valid or out.tell()>end-left:out.truncate(offset-left)
+   if j['stop'] or abort.is_set():return
    if f.stat().st_size==end-left:return
-   if abort.wait(attempt+1):return
+   with progress:
+    if routes[0]==url:
+     routes.append(routes.pop(0))
+     j['source']=urlsplit(routes[0]).hostname
+   if len(tried)<len(routes):continue
+   tried.clear()
+   if attempt<4 and abort.wait(attempt+1):return
   raise IOError('Segment failed. Resume to retry.')
  with concurrent.futures.ThreadPoolExecutor(workers) as pool:
   try:

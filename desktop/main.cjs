@@ -70,7 +70,7 @@ app.whenReady().then(()=>{
  const base=process.env.KTB_HOME||path.join(app.getPath('home'),'Games','Fortnite-S1')
  const installer=require('./transfers.cjs')
  const transfers=installer.attach(win,base)
- ipcMain.handle('library',()=>require('./runtimes.cjs').library(base,installer.inspect))
+ ipcMain.handle('library',()=>require('./runtimes.cjs').library(base,installer.inspect,process.platform,app.getPath('userData')))
  require('./core.cjs')(win,protonPaths,transfers)
  win.loadFile(path.join(__dirname,'index.html'))
 })

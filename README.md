@@ -6,7 +6,9 @@ Play Season 3 Remix and classic private matches with friends or bots. KTB manage
 
 Windows sets up Core automatically and includes the patched Chapter 1 server. Linux needs initial Core setup. The macOS apps support management only. For later seasons, see [chapter support](desktop/README.md#chapter-support).
 
-This independent project has no affiliation with Epic Games. Supply your own game files. No Fortnite game files, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
+This independent project has no affiliation with Epic Games. The development launcher offers downloads for every listed season, including Season 0 v1.7.2. You can also reuse an existing installation. No Fortnite game files, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
+
+The development launcher lets you [choose a download source](desktop/README.md#install-manager) for each build. Auto compares speeds and retries other mirrors. KTB verifies new downloads and requires a local antivirus scan before installation. Windows uses Microsoft Defender. Linux and macOS use ClamAV, included with the Nix package.
 
 | Goal | Start here |
 | --- | --- |
@@ -38,7 +40,7 @@ cd ktb-fnbr
 mkdir -p builds
 ```
 
-Save [CoreLauncher.exe](https://github.com/PongooDev/Core-Launcher/releases/latest) in the repository root. Place a build under `builds/CL-4019403/` or substitute your own changelist. Keep the two game folders directly inside that directory.
+Save [CoreLauncher.exe](https://github.com/PongooDev/Core-Launcher/releases/latest) in the repository root. Use `./open-manager` to download a build. To reuse an existing one, put its two game folders directly under `builds/CL-4019403/` or substitute your own changelist.
 
 **Joining only?** Run `./launcher` directly and choose **Connect to a friend's backend**. Skip the backend install below. The first run creates a dedicated Proton prefix under `compat/` and maps the builds folder to `C:\Chapter1`. Select `C:\Chapter1\CL-4019403` in Core.
 
@@ -60,7 +62,7 @@ If Steam lives elsewhere, set `STEAM_COMPAT_CLIENT_INSTALL_PATH` to the director
 
 ### Linux manager and controls
 
-* `./open-manager` opens [Build manager](http://127.0.0.1:18741/). The catalog references community uploads. Only use sources you trust and are entitled to use. Archive hashes check transfer integrity, not authenticity. Downloads use up to eight segments. Cancel retains the partial download. Close game and server before deleting a managed build. Deletion removes the entire managed folder.
+* `./open-manager` opens [Build manager](http://127.0.0.1:18741/). The web manager needs Node.js 22 or later and ClamAV with `clamscan` and `freshclam`. Choose a host or keep Auto to compare speeds at the start of a download. Downloads use up to eight connections. Cancel retains the partial download. Close the game and server before deleting a managed build. Deletion removes the entire managed folder.
 * `./open-controls` opens [Match controls](http://127.0.0.1:18742/). Pick the correct build and refresh after signing in. Locker changes affect only local profiles. Event, loot and time controls depend on the build, permissions and match phase. Regenerate loot lists with `node loot.mjs` after catalog changes.
 * These wrappers start host services. Keep both web tools on loopback. Logs are available with `journalctl --user -u fortnite-ch1-backend -u fortnite-ch1-launcher -n 100`. After exiting Core, stop local services with `systemctl --user stop chapter1-manager chapter1-controls fortnite-ch1-backend`. Units that were never started may be absent.
 

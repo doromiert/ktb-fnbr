@@ -2,6 +2,11 @@
 set -eu
 printf "%s\n" "${DISPLAY:-}" > .game-display
 common="$STEAM_COMPAT_CLIENT_INSTALL_PATH/steamapps/common"
+if [[ ${KTB_RUNTIME:-} == linked ]]; then
+ [[ -f "$KTB_HOST" && $KTB_BUILD =~ ^[0-9]+$ && -n "$KTB_GAME_DIR" ]] || exit 2
+ cd "$(dirname "$KTB_HOST")"
+ exec "$KTB_PROTON" waitforexitandrun "$KTB_HOST"
+fi
 # Wine 11 matches the image basename. Keep the launcher at its existing 192 DPI.
 if ! grep -Fiq '"FortniteClient-Win64-Shipping.exe"="HIGHDPIAWARE"' "$STEAM_COMPAT_DATA_PATH/pfx/user.reg"; then
  "$KTB_PROTON" waitforexitandrun reg.exe add 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers' /v FortniteClient-Win64-Shipping.exe /t REG_SZ /d HIGHDPIAWARE /f
@@ -11,6 +16,7 @@ if [[ ! -e "$link" && ! -L "$link" ]]; then ln -s "$PWD/builds" "$link"; fi
 if [[ -n ${KTB_HOST:-} ]]; then
  [[ -f "$KTB_HOST" && ${KTB_BUILD:-} =~ ^[0-9]+$ ]] || exit 2
  if [[ ${KTB_RUNTIME:-} == radarnite ]]; then
+  cd "$(dirname "$KTB_HOST")"
   exec "$KTB_PROTON" waitforexitandrun "$KTB_HOST" --play "CL-$KTB_BUILD"
  fi
  options=()

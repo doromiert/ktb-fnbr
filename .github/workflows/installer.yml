@@ -4,6 +4,11 @@ on:
   push:
     paths:
       - 'desktop/native-install*.cjs'
+      - 'desktop/download-sources*.cjs'
+      - 'desktop/buildpatch*.cjs'
+      - 'desktop/malware*.cjs'
+      - 'download-sources.json'
+      - 'catalog.json'
       - 'desktop/transfers.cjs'
       - 'desktop/packaging/extractor.cjs'
       - '.github/workflows/installer.yml'
@@ -37,6 +42,6 @@ jobs:
           const {bundleExtractor}=require('./desktop/packaging/extractor.cjs')
           bundleExtractor(process.platform,dir,process.arch).then(()=>{
             process.env.KTB_TEST_7ZIP=path.join(dir,'ktb-tools',process.platform==='win32'?'7za.exe':'7zz')
-            execFileSync(process.execPath,['--test','desktop/native-install.test.cjs'],{stdio:'inherit'})
+            execFileSync(process.execPath,['--test','desktop/native-install.test.cjs','desktop/download-sources.test.cjs','desktop/buildpatch.test.cjs','desktop/malware.test.cjs'],{stdio:'inherit'})
           })
           JS

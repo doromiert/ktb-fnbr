@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Compile the portable policy. A pinned checkout also exercises the staged decisions."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+ADAPTER = ROOT / "adapters/velora"
+AI = Path("Velora/FortniteGame/Source/FortniteAIServer/Private/Athena/AI")
+args = argparse.ArgumentParser(description=__doc__)
+args.add_argument("checkout", type=Path, nargs="?")
+source = args.parse_args().checkout
+
+
+def prepare(src, out, expect):
+    proc = subprocess.run([sys.executable, "-B", str(ADAPTER / "stage.py"), str(src), str(out)],
+                          text=True, capture_output=True)
+    if expect != (proc.returncode == 0):
+        raise RuntimeError(f"Unexpected Velora stage result: {proc.stderr}")
+
+
+with tempfile.TemporaryDirectory(prefix="ktb-velora-test-") as work:
+    root = Path(work)
+    options = []
+    if source:
+        mirror = root / "input"
+        out = root / "staged"
+        (mirror / AI).mkdir(parents=True)
+        paths = {key: AI / f"FortAthenaAIBotEvaluator_{key}.cpp" for key in ("Heal", "ReloadWeapon")}
+        for path in paths.values():
+            (mirror / path).write_bytes((source / path).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        prepare(mirror, out, True)
+        prepare(mirror, out, False)
+        for key, path in paths.items():
+            code = (out / path).read_text()
+            start = code.index("if (KtbVelora::")
+            end = code.index("\n", code.index("}", start))
+            (root / f"{key}.inc").write_text(code[start:end] + "\n")
+            assert (mirror / path).read_bytes().replace(b"\r\n", b"\n") == (source / path).read_bytes().replace(b"\r\n", b"\n")
+        (mirror / paths["Heal"]).write_text("wrong version")
+        prepare(mirror, root / "invalid", False)
+        assert not (root / "invalid").exists()
+        options = ["-DKTB_STAGED_DECISIONS", "-I", str(out / AI)]
+    exe = root / "policy"
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                    "-pedantic-errors", *options, "-I", str(root), "-I", str(ROOT / "policy"),
+                    str(ADAPTER / "policy-test.cpp"), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+    print("Velora policy passed" + (" with the staged evaluator decisions" if source else ""))

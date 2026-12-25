@@ -25,8 +25,8 @@ const prefs={mode:'Solo',bots:99,skill:10,fill:true,host:'Local server',region:'
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const act=(action,label,cls='',buildId='')=>'<button '+(buildId?'data-build="'+buildId+'" ':'')+'class="'+cls+'" data-act="'+action+'">'+label+'</button>'
 let seasonArt=[],graphicsAvailable=false,graphicsDirty=false
-const art=n=>seasonArt[n-1]||'local/'+n+'.jpg'
-const chapterGroups=typeof ktbChapters==='undefined'?[{number:1,seasons:Array.from({length:10},(_,i)=>({s:i+1,label:'Season '+(i===9?'X':i+1),art:''}))}]:ktbChapters
+const art=n=>seasonArt[n]||'local/'+n+'.jpg'
+const chapterGroups=typeof ktbChapters==='undefined'?[{number:1,seasons:Array.from({length:11},(_,s)=>({s,label:'Season '+(s===10?'X':s),art:''}))}]:ktbChapters
 const seasonDetails=new Map(chapterGroups.flatMap(chapter=>chapter.seasons.map(item=>[item.s,item])))
 function graphicsPanel(){
  if(!graphicsAvailable)return ''
@@ -41,12 +41,18 @@ function graphicsPanel(){
  act('apply-graphics',graphicsDirty?'Save graphics':'Apply graphics','blue')
 }
 async function loadExtras(){
- if(!window.ktb?.core)return
- core('art').then(urls=>{
+ const manifest=window.ktb?.core?core('art'):fetch('art.json').then(r=>r.json()).then(rows=>rows.map(row=>row.url))
+ manifest.then(urls=>{
   if(!Array.isArray(urls))return
   seasonArt=urls
-  document.querySelectorAll('.tile[data-season] img,.tile img[data-art-season]').forEach(img=>{const n=Number(img.dataset.artSeason||img.closest('.tile').dataset.season);if(n<=10&&urls[n-1]){img.hidden=false;img.src=urls[n-1]}})
+  document.querySelectorAll('.tile img[data-art-season]').forEach(img=>{
+   const n=Number(img.dataset.artSeason)
+   if(!urls[n]||img.getAttribute('src')===urls[n])return
+   img.hidden=false
+   img.src=urls[n]
+  })
  }).catch(()=>{})
+ if(!window.ktb?.core)return
  try{
   const profile=await core('graphics')
   if(profile){Object.assign(prefs,profile);graphicsAvailable=true;if(page===5)render()}
@@ -54,7 +60,11 @@ async function loadExtras(){
 }
 document.addEventListener('error',e=>{if(e.target.matches?.('.tile img'))e.target.hidden=true},true)
 
-const title=n=>seasonDetails.get(n)?.label||'Season '+(n===10?'X':n)
+const seasonLabel=n=>seasonDetails.get(n)?.label||'Season '+(n===10?'X':n)
+function title(n){
+ const chapter=n>10&&chapterGroups.find(c=>c.seasons.some(item=>item.s===n))
+ return chapter?(chapter.label||'Chapter '+chapter.number)+' · '+seasonLabel(n):seasonLabel(n)
+}
 const cap=s=>'<div class="cap">'+s+'</div>'
 const ready='<span class="installed">Installed</span>'
 const heading=(name,aside='')=>'<div class="row"><h1>'+name+'</h1>'+aside+'</div>'
@@ -66,12 +76,16 @@ function field(name,key,options,button){
 }
 function notify(text){clearTimeout(timer);(dialog.open?dialog:document.body).append($('#toast'));$('#toast').textContent=text;timer=setTimeout(()=>$('#toast').textContent='',2900)}
 function show(title,html){
+ cancelSourceTest()
  if(dialog.contains($('#toast')))document.body.append($('#toast'))
  dialog.innerHTML='<div class="row top"><h3>'+title+'</h3>'+act('dismiss','×')+'</div><div class="content">'+html+'</div>'
  if(!dialog.open)dialog.showModal()
  dialog.scrollTop=0
 }
-dialog.addEventListener('close',()=>document.body.append($('#toast')))
+dialog.addEventListener('close',()=>{
+ if(!dialog.open)cancelSourceTest()
+ document.body.append($('#toast'))
+})
 let installedVersion,updateTag,checkingUpdate=false
 function offerUpdate(manual=false){
  if(!updateTag||dialog.open||startingBuild||(!manual&&(page!==0||liveGame||!document.hasFocus())))return
@@ -121,11 +135,14 @@ function runtimeLabel(b){
  if(managementOnly)return 'Windows build'
  if(providerOf(b)==='core')return b.runtimeReady===false?'KTB runtime required':'Core · KTB bots'
  if(providerOf(b)==='radarnite')return b.s>=16?'Radarnite · Experimental':'Radarnite'
+ if(providerOf(b)==='linked')return b.runtimeReady?'Linked launcher':'Launcher missing'
  return coreBuild(b)?'Core':'Install only'
 }
 function runtimeNote(b){
  if(managementOnly||b.s<=10)return ''
- if(providerOf(b)==='archive')return 'Install only. No compatible match runtime is available for this changelist.'
+ if(providerOf(b)==='archive')return 'Install only. KTB has no bundled match server for this build. You can link a launcher already configured for CL-'+b.id+'.'
+ if(providerOf(b)==='linked')return (b.runtimeReady?'Linked to ':'Could not find ')+b.launcherName+
+  ' for CL-'+b.id+'. This launcher handles the match and bots. KTB cannot verify its game compatibility.'
  if(providerOf(b)==='radarnite')return 'Requires Radarnite with its own local server and bots. KTB bot settings do not apply.'+
   (b.s>=16?' Match support is experimental.':'')+(b.v==='17.50'?' Keep Radarnite’s Bots AI off for 17.50 to avoid a known server crash.':'')
  return 'KTB’s local chapter server uses advanced player bots in standard Solo, Duos and Squads. Other modes keep their native rules.'+
@@ -138,23 +155,35 @@ window.ktb?.onRuntime?.(message=>{
  if(label)label.textContent=message
 })
 function runtimeSetup(b){
+ if(['archive','linked'].includes(providerOf(b))){
+  return show('Launcher for v'+b.v,'<p>'+esc(runtimeNote(b))+'</p>'+
+   '<p>Choose an application you trust. KTB opens it only for this build and passes the game folder, version and changelist. It won’t receive your Core account settings.</p>'+
+   act('connect-'+b.id,b.launcherName?'Choose again':'Choose launcher','play')+
+   (providerOf(b)==='linked'?act('disconnect-'+b.id,'Unlink launcher','blue'):'')+act('reveal-'+b.id,'Open game folder','blue'))
+ }
  const radar=providerOf(b)==='radarnite'
- const detail=radar?'Install Radarnite in its default Windows location'+(window.ktb?.platform==='linux'?' in KTB’s Proton prefix':'')+'. Set its builds folder to the parent of CL-'+b.id+'.':
+ if(radar&&b.aiWarning&&b.runtimeReady)return show('Radarnite · v17.50',
+  '<p>Bots AI is enabled in Radarnite. Turn it off in Radarnite’s settings, then check again. This version can crash with Bots AI on.</p>'+
+  act('rescan-'+b.id,'Check again','play')+act('dismiss','Close','blue'))
+ const detail=radar?'Download the portable Radarnite 3.0.13 launcher and local server from GitHub (94 MB). Allow 650 MB of free space. KTB links your selected build when you play.':
   'Download the matching host, server and backend from the KTB release (100 MB). Allow 2 GB of free space.'
  show('Set up '+(radar?'Radarnite':'KTB chapters'),'<p>'+esc(runtimeNote(b))+'</p><p>'+esc(detail)+'</p>'+
-  (!radar&&runtimeProgress?'<p role="status" id="runtime-progress">'+esc(runtimeProgress)+'</p>'+act('cancel-chapter','Cancel','blue'):
-   (radar?act('open-radarnite','Radarnite releases','blue'):act('install-chapter-'+b.id,'Install runtime','play'))+
+  (runtimeProgress?'<p role="status" id="runtime-progress">'+esc(runtimeProgress)+'</p>'+act('cancel-chapter','Cancel','blue'):
+   act('install-chapter-'+b.id,'Install runtime','play')+(radar?act('open-radarnite','Radarnite releases','blue'):'')+
    act('rescan-'+b.id,'Check again','blue')))
 }
 async function setupChapter(b){
- if(!b||providerOf(b)!=='core'||runtimeProgress)return
+ if(!b||!['core','radarnite'].includes(providerOf(b))||runtimeProgress)return
  runtimeProgress='Preparing chapter runtime…'
  runtimeSetup(b)
  try{
   const status=await core('install-chapter',b.id)
   const library=await ktb.library()
-  const ready=new Map(library.filter(x=>x.runtime==='core').map(x=>[x.id,x.runtimeReady]))
-  for(const entry of builds)if(ready.has(entry.id))entry.runtimeReady=ready.get(entry.id)
+  const updated=new Map(library.filter(x=>x.runtime===providerOf(b)).map(x=>[x.id,x]))
+  for(const entry of builds){
+   const fresh=updated.get(entry.id)
+   if(fresh)Object.assign(entry,{runtimeReady:fresh.runtimeReady,aiWarning:fresh.aiWarning})
+  }
   if($('#runtime-progress'))dialog.close()
   if(page===0)render()
   notify(status)
@@ -167,7 +196,7 @@ async function setupChapter(b){
 async function reloadBuild(b){
  const fresh=(await ktb.library()).find(x=>x.id===b.id)
  if(!fresh)throw Error('Build no longer listed.')
- Object.assign(b,{imported:false,managed:false,partial:false,onDisk:fresh.installed},fresh)
+ Object.assign(b,{imported:false,managed:false,partial:false,onDisk:fresh.installed,launcherName:null,runtimeReady:undefined,aiWarning:false},fresh)
  if(b.installed)choices.set(b.s,b)
  else if(choices.get(b.s)===b)choices.delete(b.s)
  if(page===0)render()
@@ -177,8 +206,9 @@ function buttonState(build){
  const active=!liveGame?.remix&&builds.find(b=>b.id===liveGame?.id&&b.s===build.s)
  const waiting=pendingExit()
  if(waiting)return ['waiting-'+liveGame.phase,active?waiting[0]:'WAIT','unavailable']
- if(!active&&providerOf(build)==='archive')return ['reveal-'+build.id,'FOLDER','blue']
+ if(!active&&providerOf(build)==='archive')return ['setup-'+build.id,'LINK','blue']
  if(!active&&(build.runtimeReady===false||build.aiWarning))return ['setup-'+build.id,'SET UP','blue']
+ if(!active&&providerOf(build)==='linked')return ['play-'+build.id,'OPEN','play']
  return active?['stop-'+active.id,stopLabel,'play stop-game']:['play-'+build.id,'PLAY','play']
 }
 function showGame(next){
@@ -228,18 +258,21 @@ function seasonTile(item){
   const b=choices.get(n)||list.filter(x=>x.installed&&coreBuild(x)).at(-1)||list.filter(x=>x.installed).at(-1)
   const downloads=list.filter(x=>!x.localOnly)
   const range=downloads.length?'v'+downloads[0].v+(downloads.length>1?'–v'+downloads.at(-1).v:''):''
-  const info=downloads.length?downloads.length+' build'+(downloads.length===1?'':'s')+' · '+range:list.length?'Local builds only':'No builds available'
+  const info=downloads.length?downloads.length+' build'+(downloads.length===1?'':'s')+' · '+range:'No builds available'
   const available='<div class="available">'+(b&&n>10&&!managementOnly?runtimeLabel(b):info)+'</div>'
   const pending=job?.op==='download'&&job.season===n
   let actions=b?act('manage-'+n,'Manage','blue')+act(...buttonState(b),b.id):''
   if(pending)actions+=act('pause-'+job.key,'<span></span><small></small>','play transfer-button')
   else if(!b&&downloads.length)actions=act('season-'+n,icon('download')+' DOWNLOAD','play')
-  else if(!b&&list.length)actions=act('local-season-'+n,'+ ADD LOCAL BUILD','blue local-build')
   else if(!b)actions='<button class="unavailable" disabled>UNAVAILABLE</button>'
-  const image=(item.art||n<=10)?'<img alt="" referrerpolicy="no-referrer" src="'+esc(item.art||art(n))+'">':''
-  const background=!image&&item.gradient?';background-image:'+item.gradient:''
+  const image='<img data-art-season="'+n+'" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer" src="'+esc(item.art||art(n))+'">'
+  const caution=!b&&!managementOnly&&n>10&&list.length?
+   list.every(x=>providerOf(x)==='archive')?'Install only':
+   n>=16&&list.every(x=>providerOf(x)==='radarnite')?'Experimental':'':''
+  const badge=caution?'<span class="tag support-tag">'+caution+'</span>':''
+  const background=item.gradient?';background-image:'+item.gradient:''
   const subtitle=item.title?'<p class="season-subtitle">'+esc(item.title)+'</p>':''
-  return '<article class="tile" data-season="'+n+'" tabindex="0" style="--season-hue:'+(n*31+160)+background+'">'+image+'<div class="text"><h3>'+esc(title(n))+'</h3>'+subtitle+available+(b?'<div class="row"><span>v'+esc(b.v)+'</span>'+ready+'</div>':'')+'</div><div class="actions">'+actions+'</div></article>'
+  return '<article class="tile" data-season="'+n+'" tabindex="0" style="--season-hue:'+(n*31+160)+background+'">'+image+badge+'<div class="text"><h3>'+esc(seasonLabel(n))+'</h3>'+subtitle+available+(b?'<div class="row"><span>v'+esc(b.v)+'</span>'+ready+'</div>':'')+'</div><div class="actions">'+actions+'</div></article>'
 }
 function section(id,label,cards,aside=''){
  const closed=sectionClosed(id),target='section-'+id
@@ -250,7 +283,9 @@ function section(id,label,cards,aside=''){
 function library(){
  const actions=act('open-installs','Open installs folder','add')+(managementOnly?'':act('add-build','+ Add local build','add'))
  const remix=typeof remixCard==='function'?remixCard():'<article class="tile remix-card" tabindex="0"><div class="text"><span class="tag">KTB</span><h3>SEASON 3 REMIX</h3><div class="available">Preparing remix support</div></div><div class="actions"><button class="unavailable" disabled>COMING SOON</button></div></article>'
- const categories=section('remix','KTB REMIX',remix,'<div class="row library-actions">'+actions+'</div>')+chapterGroups.map(chapter=>section('chapter-'+chapter.number,chapter.label||'Chapter '+chapter.number,chapter.seasons.map(seasonTile).join(''))).join('')
+ const categories=section('remix','KTB REMIX',remix,'<div class="row library-actions">'+actions+'</div>')+
+  chapterGroups.map(chapter=>section('chapter-'+chapter.number,chapter.label||'Chapter '+chapter.number,
+   chapter.seasons.map(seasonTile).join(''),chapter.live?'<div class="row library-actions">'+act('live-options','Play live','add')+'</div>':'')).join('')
  return '<section class="page library">'+categories+'</section>'
 }
 function formPage(name,content){return '<section class="page settings">'+heading(name)+'<div class="form">'+content+'</div></section>'}
@@ -292,8 +327,10 @@ function manage(n,install=false,remixBuild=null){
   return show(caption,tabs+note+'<div class="form installs">'+rows+'</div>'+local)
  }
  const picker='<div class="setting"><label for="build">Game version</label><select id="build"'+(remixBuild?' disabled':'')+'>'+installed.map(b=>'<option value="'+b.id+'" '+(b===current?'selected':'')+'>v'+b.v+' · CL '+b.id+'</option>').join('')+'</select></div>'
+ const external=['archive','linked'].includes(providerOf(current))
  const details=coreBuild(current)?buildEditor(current,manageAction):'<p>'+esc(runtimeNote(current))+'</p>'+
-  (current.runtimeReady===false||current.aiWarning?act('setup-'+current.id,'Set up runtime','blue'):'')+
+  (external?act('setup-'+current.id,current.launcherName?'Manage launcher':'Link launcher','blue'):
+   current.runtimeReady===false||current.aiWarning?act('setup-'+current.id,'Set up runtime','blue'):'')+
   act('reveal-'+current.id,'Open folder','blue')+(current.imported?act('unlink-'+current.id,'Remove from library','blue'):'')
  show(caption,tabs+note+'<div class="form editor">'+picker+details+'</div>')
 }
@@ -301,6 +338,14 @@ function run(a){
  if(a.startsWith('waiting-')||((a.startsWith('play-')||a==='launch'||a==='remix-play')&&pendingExit()))
   return notify(pendingExit()?.[1]||'The session has ended. You can play again.')
  if(a.startsWith('toggle-section-'))return toggleSection(a.slice(15))
+ if(a==='live-options')return show('Play the live game',
+  '<p>Play the current online season with an official service. These options open in your browser and follow the live game as it updates. Archived builds and KTB bots stay separate.</p>'+
+  '<p>Xbox Cloud Gaming requires a Microsoft account, a supported browser and an available region.</p>'+
+  act('live-cloud','Xbox Cloud Gaming','play')+act('live-store','Epic Games Store','blue'))
+ if(a==='live-cloud'||a==='live-store'){
+  notify('Opening your browser…')
+  return core(a).then(()=>dialog.close()).catch(e=>notify(e.message))
+ }
  if(a.startsWith('remix-')&&typeof remixAction==='function')return remixAction(a)
  if(a==='check-updates')return checkUpdates(true)
  if(a==='open-release')return core('open-release').then(()=>dialog.close()).catch(err=>notify(err.message))
@@ -318,11 +363,11 @@ function run(a){
  if(a==='dismiss'){dialog.close();return}
  if(a==='open-installs'||a==='open-cache'){
   notify('Opening folder…')
-  return core(a).then(()=>{if($('#toast').textContent==='Opening folder…')notify('')}).catch(e=>notify(e.message))
+  return core(a,a==='open-cache'?job?.key:undefined).then(()=>{if($('#toast').textContent==='Opening folder…')notify('')}).catch(e=>notify(e.message))
  }
  if(a==='add-build'||a.startsWith('local-season-')){
   const wanted=a.startsWith('local-season-')?+a.slice(13):null
-  const options=builds.filter(b=>!wanted||b.s===wanted).map(b=>'<option value="'+b.id+'">'+esc(title(b.s))+' · v'+esc(b.v)+' · CL '+esc(b.id)+'</option>').join('')
+  const options=builds.filter(b=>wanted===null||b.s===wanted).map(b=>'<option value="'+b.id+'">'+esc(title(b.s))+' · v'+esc(b.v)+' · CL '+esc(b.id)+'</option>').join('')
   return show('Add local build','<div class="setting"><label for="import-id">Version</label><select id="import-id">'+options+'</select></div>'+act('import-build','Configure build','blue'))
  }
  if(a.startsWith('local-')){
@@ -350,6 +395,18 @@ function run(a){
  if(a.startsWith('install-chapter-'))return setupChapter(builds.find(b=>b.id===a.slice(16)))
  if(a==='cancel-chapter'){notify('Cancelling runtime setup…');return core(a).catch(e=>notify(e.message))}
  if(a==='open-radarnite')return core(a).catch(e=>notify(e.message))
+ if(/^(connect|disconnect)-/.test(a)){
+  const [op,id]=a.split('-'),b=builds.find(x=>x.id===id)
+  if(!b?.installed||!['linked','archive'].includes(providerOf(b)))return
+  const add=op==='connect'
+  notify(add?'Choose a trusted launcher…':'Removing the launcher link…')
+  return core(add?'link-launcher':'unlink-launcher',id).then(async changed=>{
+   if(!changed)return notify('Launcher unchanged.')
+   await reloadBuild(b)
+   dialog.close()
+   notify(add?'Launcher linked for CL-'+id+'.':'Launcher unlinked. Files kept.')
+  }).catch(e=>notify(e.message))
+ }
  if(/^(setup|rescan|unlink)-/.test(a)){
   const [op,id]=a.split('-'),b=builds.find(x=>x.id===id)
   if(!b)return
@@ -368,6 +425,7 @@ function run(a){
  if(a.startsWith('reveal-'))return core('reveal',a.slice(7)).catch(e=>notify(e.message))
  if(a.startsWith('register-'))return retryRegistration(a.slice(9))
  if(a.startsWith('start-'))return startTransfer(...a.split('-').slice(1))
+ if(a.startsWith('test-sources-'))return measureSources(a.slice('test-sources-'.length))
  if(a.startsWith('pause-'))return startTransfer('pause',a.slice(6))
  if(/^(delete|version|clear)-/.test(a)){
   const [op,id]=a.split('-')
@@ -391,6 +449,10 @@ function run(a){
  if(a.startsWith('play-')&&selected){
   if(providerOf(selected)==='archive')return manage(selected.s)
   if(selected.runtimeReady===false||selected.aiWarning)return runtimeSetup(selected)
+  if(providerOf(selected)==='linked'){
+   if(liveGame)return notify('Close the running game before opening another launcher.')
+   return show('Open linked launcher?', '<p>'+esc(runtimeNote(selected))+'</p>'+act('launch','Open launcher','play')+act('dismiss','Cancel','blue'))
+  }
   if(window.ktb?.platform==='win32')return panelAction('launch')
   const remote=prefs.host==='Join a friend'
   const destination=coreBuild(selected)?remote?prefs.address:prefs.host:'Radarnite · Local'
@@ -405,13 +467,15 @@ document.addEventListener('change',e=>{const el=e.target;if(el.id==='build'){cho
 $('header').ondblclick=e=>{if(!e.target.closest('button'))run('maximize')}
 render()
 ;(async()=>{
- builds=window.ktb?await ktb.library():await fetch('../catalog.json').then(r=>r.json()).then(list=>list.map(b=>({...b,installed:['3724489','3807424','4019403'].includes(b.id)})))
+ builds=window.ktb?await ktb.library():await fetch('../catalog.json').then(r=>r.json()).then(list=>
+  list.concat(typeof ktbLocalBuilds==='undefined'?[]:ktbLocalBuilds).map(b=>({...b,
+   runtime:b.runtime||(b.s>10&&b.s<=19?'radarnite':'archive'),installed:['3724489','3807424','4019403'].includes(b.id)})))
  
  builds.sort((a,b)=>a.v.localeCompare(b.v,'en',{numeric:true})||Number(a.id)-Number(b.id))
  render()
  if(builds.some(b=>b.importError))notify('Could not read local-builds.json. Check the file in your KTB folder to restore local imports.')
+ loadExtras()
  if(window.ktb?.core){
-  loadExtras()
   if(managementOnly)initUpdates()
   else{loadCore();checkGame().then(initUpdates);setInterval(checkGame,1200)}
  }
@@ -460,7 +524,7 @@ function navigate(key){
  }
  if(key==='Enter'||key==='Manage'){
   if(tile&&(focus===tile||key==='Manage')){
-   const primary=tile.querySelector('.play,[data-act^="waiting-"],[data-remix-play]')
+   const primary=tile.querySelector('.play,[data-act^="setup-"],[data-act^="waiting-"],[data-remix-play]')
    return (key==='Enter'&&primary?primary:tile.querySelector('button:not(:disabled)'))?.click()
   }
   if(focus.matches('button,input,select'))return focus.click()
@@ -468,10 +532,14 @@ function navigate(key){
  }
  if(!dialog.open&&!page){
   const tiles=[...document.querySelectorAll('.tile')].filter(el=>el.offsetParent!==null)
-  const actions=[...document.querySelectorAll('.library-actions button')]
+  const actions=[...focus.closest('.section-bar')?.querySelectorAll('.library-actions button')||[]]
   if(actions.includes(focus)){
    if(key==='Up')return focus.closest('.section-bar')?.querySelector('.section-toggle')?.focus()
-   if(key==='Down')return focus.closest('.season-section')?.querySelector('.tile')?.focus()
+   if(key==='Down'){
+    const section=focus.closest('.season-section')
+    return (section.querySelector('.section-content:not([hidden]) .tile')||section.nextElementSibling?.querySelector('.section-toggle'))?.focus()
+   }
+   if(key==='Left'&&actions[0]===focus)return focus.closest('.section-bar').querySelector('.section-toggle')?.focus()
    if(key==='Left'||key==='Right')actions[actions.indexOf(focus)+(key==='Left'?-1:1)]?.focus()
    return
   }

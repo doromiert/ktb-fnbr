@@ -1,4 +1,4 @@
-let job=null, samples=[]
+let job=null, samples=[],sourceTest=null
 const downloadStatus=document.getElementById('transfer')
 function downloadConnections(){
  const value=Number(localStorage.getItem('downloadConnections'))
@@ -7,10 +7,22 @@ function downloadConnections(){
 function downloadSettings(){
  return cap('Downloads')+'<div class="setting"><label for="download-connections">Parallel connections</label>'+
   '<input id="download-connections" type="number" min="1" step="1" value="'+downloadConnections()+'" aria-describedby="connection-help"></div>'+
-  '<p id="connection-help" class="match-note">Default 8. Changes apply when you start or resume a download. Use 1 for a single connection.</p>'
+  '<p id="connection-help" class="match-note">Default 8. Changes apply when you start or resume a download. Use 1 for a single connection.</p>'+
+  '<div class="setting"><label for="auto-speed-test">Test mirror speeds on open</label><input id="auto-speed-test" type="checkbox" '+(autoSpeedTest()?'checked':'')+'></div>'+
+  '<p class="match-note">Auto compares a small sample from each mirror when you open Download or Resume. Turn this off to test manually.</p>'
 }
 document.addEventListener('change',e=>{
  const field=e.target
+ if(field.id==='auto-speed-test'){
+  localStorage.setItem('autoSpeedTest',String(field.checked))
+  return notify('Speed test preference saved.')
+ }
+ if(field.name==='source'){
+  localStorage.setItem('downloadSource-'+field.dataset.build,field.value)
+  if(field.value==='auto'&&autoSpeedTest()&&!sourceTest)measureSources(field.dataset.build)
+  else if(!sourceTest?.pending)updateSourceNote()
+  return
+ }
  if(field.id!=='download-connections')return
  const value=field.valueAsNumber
  if(!Number.isSafeInteger(value)||value<1){
@@ -20,6 +32,60 @@ document.addEventListener('change',e=>{
  localStorage.setItem('downloadConnections',String(value))
  notify('Download connections saved.')
 })
+function autoSpeedTest(){return localStorage.getItem('autoSpeedTest')!=='false'}
+function cancelSourceTest(){
+ if(sourceTest?.pending)window.ktb.testSources(null).catch(()=>{})
+ sourceTest=null
+}
+function sourcePicker(b){
+ if(!b.sources?.length)return ''
+ const selected=localStorage.getItem('downloadSource-'+b.id)
+ const active=b.sources.some(s=>s.id===selected)?selected:'auto'
+ function option(id,label,caption){
+  return '<label title="'+esc(id==='auto'?'Switch mirrors if a request fails':id)+'">'+
+   '<input type="radio" name="source" data-build="'+b.id+'" value="'+esc(id)+'" '+(active===id?'checked':'')+'>'+
+   '<span>'+esc(label)+'</span><span class="source-speed">'+caption+'</span></label>'
+ }
+ return '<div class="source-picker"><div class="row"><strong id="source-title">Download source</strong>'+
+  act('test-sources-'+b.id,'Test speeds')+'</div><div class="source-list" role="radiogroup" aria-labelledby="source-title">'+
+  option('auto','Auto','Switch if needed')+b.sources.map(s=>option(s.id,s.label,'–')).join('')+
+  '</div><div class="source-note" role="status"></div></div>'
+}
+function updateSourceNote(){
+ const panel=$('.source-picker')
+ if(!panel)return
+ const choice=panel.querySelector('input:checked').value
+ const test=sourceTest?.id===panel.querySelector('input:checked').dataset.build?sourceTest:null
+ panel.querySelector('.source-note').textContent=choice!=='auto'?'Only '+choice+' will be used for game data.':
+  test?.fastest?'Auto starts with the fastest mirror and switches if needed.':
+  test?'No speed results. Auto will try each mirror in order.':'Choose a mirror to use it exclusively.'
+}
+function measureSources(id){
+ const panel=$('.source-picker'),b=builds.find(row=>row.id===id)
+ if(!panel||!b||!window.ktb?.testSources||job)return
+ const button=panel.querySelector('button'),note=panel.querySelector('.source-note')
+ const [auto,...values]=panel.querySelectorAll('.source-speed')
+ button.disabled=true
+ button.textContent='Testing…'
+ note.textContent='Measuring download speeds with a small sample from each mirror…'
+ auto.textContent='Finding fastest…'
+ for(const el of values)el.textContent='…'
+ const test=sourceTest={id}
+ test.pending=window.ktb.testSources(id).catch(()=>[]).then(results=>{
+  test.pending=null
+  if(test!==sourceTest&&test!==job?.test)return
+  button.disabled=false
+  button.textContent='Retest'
+  let best=0
+  for(const [i,s] of b.sources.entries()){
+   const speed=results.find(r=>r.id===s.id)?.speed
+   values[i].textContent=speed?downloadAmount(speed)+'/s':'No response'
+   if(speed>best){best=speed;test.fastest=s.id;auto.textContent=s.label}
+  }
+  if(!best)auto.textContent='Try in order'
+  updateSourceNote()
+ })
+}
 function downloadAmount(bytes){
  if(bytes<1000)return bytes+' B'
  if(bytes<1e6)return (bytes/1000).toFixed(1)+' KB'
@@ -48,7 +114,7 @@ async function measureInstall(b){
 }
 function installRow(b,current,remix=false){
  const pending=job?.key===b.id
- const archive=!b.localOnly&&b.size>0?gb(b.size)+' archive':''
+ const archive=!b.localOnly&&b.size>0?gb(b.size)+(b.format==='buildpatch'?' download':' archive'):''
  let size=b.installed?installedSize(b):archive||'From disk'
  if(!b.installed&&!pending&&b.partial&&b.savedBytes!=null)size=downloadAmount(b.savedBytes)+' saved · '+esc(downloadPercent(b.savedBytes,b.size))
  let action
@@ -68,11 +134,31 @@ function confirmTransfer(action,id){
  if(job)return notify('Finish the current transfer first.')
  const label={delete:'Delete',download:b.partial?'Resume':'Download',clear:'Clear partial download for'}[action]
  const folder=b.id===remixBuildId?'the folder shared by Season 3 v'+b.v+' and Remix':'the managed game folder'
- const explanation=action==='delete'?'This permanently deletes '+folder+' and all files in it. Core settings and player accounts are kept.':action==='clear'?'Delete the saved download segments for this version?':'Community archive · '+gb(b.size)+' download. KTB verifies the archive before extraction.'
- const detail=managementOnly?'This archive contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.':runtimeNote(b)
- const platformNote=action==='download'?((b.expanded?'<p>Allow '+gb(b.expanded+b.size+256*1024**2)+' free for download and extraction.</p>':'')+(detail?'<p>'+esc(detail)+'</p>':'')):''
+ const direct=b.format==='buildpatch'
+ const archive=b.sources?.some(s=>s.id==='builds.rebootfn.org')?'Internet Archive or Reboot':'Internet Archive'
+ const source=direct?'Epic CDN · '+gb(b.size)+' download. All three routes rely on Epic. KTB verifies each chunk and file.':archive+' · '+gb(b.size)+' download. KTB verifies the archive before extraction.'
+ const explanation=action==='delete'?'This permanently deletes '+folder+' and all files in it. Core settings and player accounts are kept.':action==='clear'?'Delete the saved download segments for this version?':source
+ const detail=managementOnly?'This download contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.':runtimeNote(b)
+ const space=direct?gb(b.expanded+256*1024**2)+' free for a full install.':gb(b.expanded+b.size+256*1024**2)+' free for download and extraction.'
+ const platformNote=action==='download'?((b.expanded?'<p>Allow '+space+'</p>':'')+(detail?'<p>'+esc(detail)+'</p>':'')):''
  const saved=b.partial&&b.savedBytes!=null?'<p>'+downloadAmount(b.savedBytes)+' of '+gb(b.size)+' saved ('+esc(downloadPercent(b.savedBytes,b.size))+')</p>':''
- show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p><p>'+explanation+'</p>'+saved+platformNote+'<div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
+ const picker=action==='download'?sourcePicker(b):''
+ const scanner=picker?'<div class="scan-status" role="status">Checking malware scanner…</div>':''
+ show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p><p>'+explanation+'</p>'+saved+picker+platformNote+scanner+'<div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
+ if(scanner){
+  const el=$('.scan-status'),button=$('[data-act="start-download-'+id+'"]')
+  core('scanner-info').then(name=>{
+   el.textContent=name==='ClamAV'?'ClamAV scans before install. Large Unreal packs get a hash check only. First scan needs about 110 MB of signatures.':'Malware scan before install · '+name
+  }).catch(e=>{
+   el.classList.add('unavailable')
+   el.textContent=e.message
+   button.disabled=true
+  })
+ }
+ if(picker){
+  if(autoSpeedTest()&&$('.source-picker input:checked').value==='auto')measureSources(id)
+  else updateSourceNote()
+ }
 }
 function syncTransferButton(){
  if(!job)return
@@ -85,17 +171,22 @@ function syncTransferButton(){
 }
 function paintTransfer(message){
  const b=builds.find(x=>x.id===message.key)
- const bytes=message.bytes||0
+ if(message.source){
+  job.source=message.source
+  const el=$('#active-source')
+  if(el)el.textContent=message.source
+ }
+ const bytes=message.bytes||0,total=message.total||b.size
  let percent=message.percent
  if(['Downloading','Retrying download','Joining','Verifying'].includes(message.phase)){
-  percent=Math.min(100,100*bytes/b.size)
+  percent=Math.min(100,100*bytes/total)
  }
  job.percent=percent??(job.pausing?job.percent:0)
- job.caption=message.phase+(percent==null?'':' · '+(message.bytes!=null?downloadPercent(bytes,b.size):percent.toFixed(1)+'%'))
+ job.caption=message.phase+(percent==null?'':' · '+(message.bytes!=null?downloadPercent(bytes,total):percent.toFixed(1)+'%'))
  syncTransferButton()
  let detail=''
  if(['Downloading','Retrying download','Verifying'].includes(message.phase)){
-  detail=' · '+downloadAmount(bytes)+' / '+gb(b.size)
+  detail=' · '+downloadAmount(bytes)+' / '+gb(total)
   if(message.phase==='Downloading'){
    if(message.connections)detail+=' · '+message.connections+(message.connections===1?' connection':' connections')
    const now=performance.now()
@@ -103,6 +194,7 @@ function paintTransfer(message){
    if(samples.length>12)samples.shift()
    const first=samples[0]
    if(now>first.now)detail+=' · '+Math.max(0,(bytes-first.bytes)/(now-first.now)/1000).toFixed(1)+' MB/s'
+   if(job.source)detail+=' · '+job.source
   }
  }
  downloadStatus.hidden=false
@@ -121,11 +213,25 @@ async function startTransfer(op,id){
   if(job)return notify('Finish the current transfer first.')
   samples=[]
   job={op,key:id,season:b.s,connections:downloadConnections()}
+  if(op==='download'&&b.sources?.length){
+   job.choice=$('.source-picker input:checked')?.value||'auto'
+   if(job.choice==='auto'&&sourceTest?.id===id){
+    job.test=sourceTest
+    sourceTest=null
+   }else cancelSourceTest()
+  }
   dialog.close()
-  paintTransfer({...job,phase:'Starting…'})
+  paintTransfer({...job,phase:job.test?.pending?'Testing download sources':'Starting…'})
   if(op==='download')refreshTransferTiles()
  }else{
   if(!job||job.key!==id||job.pausing||job.registering)return
+  if(job.test?.pending){
+   window.ktb.testSources(null).catch(()=>{})
+   job=null
+   downloadStatus.hidden=true
+   refreshTransferTiles()
+   return notify('Download cancelled.')
+  }
   job.pausing=true
   paintTransfer({key:id,phase:'Pausing… saving progress'})
   const detail=$('#job-detail')
@@ -135,7 +241,10 @@ async function startTransfer(op,id){
  }
  const current=job
  try{
-  const result=await window.ktb.transfer(op,id,job.connections)
+  if(op==='download'&&current.test?.pending)await current.test.pending
+  if(job!==current)return
+  const source=op==='download'&&job.choice?[job.choice,job.test?.fastest]:[]
+  const result=await window.ktb.transfer(op,id,job.connections,...source)
   if(result.error)throw Error(result.error)
  }catch(e){
   if(job!==current)return
@@ -180,6 +289,7 @@ window.ktb?.onTransfer?.(message=>{
   delete downloadStatus.dataset.unregistered
   downloadStatus.dataset.error=message.error
   downloadStatus.dataset.season=b.s
+  downloadStatus.dataset.failed=message.op==='download'?b.id:''
  }
  if(message.registrationError){
   downloadStatus.hidden=false
@@ -215,7 +325,9 @@ function transferDetail(){
   const id=downloadStatus.dataset.unregistered
   const b=builds.find(x=>x.id===id)
   if(b)return show('Installed · Registration issue','<p>'+title(b.s)+' · v'+b.v+'</p><p>'+esc(downloadStatus.dataset.error)+'</p>'+act('reveal-'+id,'Open folder','blue')+act('register-'+id,'Retry registration','blue')+act('manage-'+b.s,'Manage','blue'))
-  return show('Transfer failed','<p>'+esc(downloadStatus.dataset.error)+'</p>'+act('season-'+downloadStatus.dataset.season,'Back to builds','blue'))
+  const retry=downloadStatus.dataset.failed
+  return show('Transfer failed','<p>'+esc(downloadStatus.dataset.error)+'</p>'+
+   (retry?act('version-'+retry,'Choose source','blue'):'')+act('season-'+downloadStatus.dataset.season,'Back to builds','blue'))
  }
  const downloading=job.op==='download'
  const locations=downloading?'<div class="transfer-paths">Checking folders…</div>':''
@@ -223,7 +335,7 @@ function transferDetail(){
  if(downloading){
   const panel=$('.transfer-paths')
   core('transfer-info',job.key).then(info=>{
-   panel.innerHTML='<div>Source <strong>'+esc(info.source)+'</strong></div>'+
+   panel.innerHTML='<div>Source <strong id="active-source">'+esc(job?.source||info.source)+'</strong></div>'+
     '<div>Download folder<span>'+esc(info.cache)+'</span></div>'+
     '<div>Install location<span>'+esc(info.install)+'</span></div>'+
     '<div class="row">'+act('open-cache','Open download folder','add')+act('open-installs','Open installs folder','add')+'</div>'

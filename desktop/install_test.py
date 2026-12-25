@@ -31,6 +31,35 @@ class Installer(unittest.TestCase):
     def transfer(self, action):
         install.transfer(self.root,self.key,action,self.messages.append,dict(stop=False,done=0),self.proc)
 
+    @unittest.skipUnless(shutil.which('node'), 'requires the optional web manager Node.js runtime')
+    def test_buildpatch_web_manager_shares_resume_and_clear(self):
+        self.key = '61568780'
+        build = install.manager.items[self.key]
+        stage = self.root/'builds'/('.ktb-CL-'+self.key+'.partial')
+        stage.mkdir(parents=True)
+        (stage/'owner').write_text(self.key)
+        (stage/'state.json').write_text(json.dumps(dict(sha256=build['sha256'],bytes=12345)))
+        install.manager.root = self.root
+        self.assertEqual(install.manager.patch_saved(build),12345)
+        self.transfer('clear')
+        self.assertFalse(stage.exists())
+        self.assertIsNone(install.manager.patch_saved(build))
+        stage.mkdir()
+        (stage/'owner').write_text('different')
+        with self.assertRaisesRegex(RuntimeError,'Unexpected file'):
+            self.transfer('clear')
+        self.assertTrue(stage.is_dir())
+
+    def test_buildpatch_never_enters_archive_extraction(self):
+        self.key = '61568780'
+        def fake(key,op,job):
+            self.assertEqual((key,op),(self.key,'download'))
+            job.update(phase='Verifying',done=32,total=100,stop=True)
+        with patch.object(install.manager,'run_patch',side_effect=fake) as run, \
+             patch.object(install.manager,'download',side_effect=AssertionError('unexpected archive')):
+            self.transfer('download')
+            run.assert_called_once()
+
     def test_concurrent_ranges_and_legacy_resume(self):
         data = bytes(range(251)) * 55000
         chunks = parallel.pieces(self.archive)
@@ -48,6 +77,7 @@ class Installer(unittest.TestCase):
         class Curl:
             def __init__(self,args,stdout):
                 start,end = map(int,args[args.index('-r')+1].split('-'))
+                Path(args[args.index('--dump-header')+1]).write_text(f'HTTP/2 206\r\nContent-Range: bytes {start}-{end}/{len(data)}\r\n')
                 requested.append((start,end))
                 if len(requested)<=12:
                     barrier.wait()
@@ -69,6 +99,38 @@ class Installer(unittest.TestCase):
             with self.assertRaises(InterruptedError):
                 parallel.download(self.archive,dict(size=123),dict(stop=False))
             plan.assert_called_once_with(self.archive,123,8)
+
+    def test_bad_range_is_discarded_before_retrying_inside_a_wrapper(self):
+        data=b'archive'
+        urls=['https://first.example/7z','https://second.example/zip']
+        received=[]
+        class Curl:
+            def __init__(self,args,stdout):
+                received.append((args[-1],args[args.index('-r')+1]))
+                header=Path(args[args.index('--dump-header')+1])
+                if args[-1]==urls[0]:
+                    header.write_text('HTTP/2 200\r\n')
+                    stdout.write(b'invalid')
+                else:
+                    header.write_text('HTTP/2 206\r\nContent-Range: bytes 63-69/150\r\n')
+                    stdout.write(data)
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def poll(self):return 0
+        job=dict(stop=False)
+        record=dict(size=len(data),url=urls[0],routes=urls,backup=dict(url=urls[1],offset=63,size=150))
+        with patch.object(parallel.subprocess,'Popen',Curl):
+            parallel.download(self.archive,record,job)
+        self.assertEqual(received,[(urls[0],'0-6'),(urls[1],'63-69')])
+        self.assertEqual(self.archive.read_bytes(),data)
+        self.assertEqual(job['source'],'second.example')
+
+    def test_manual_choice_never_accepts_arbitrary_urls(self):
+        record=install.manager.items['4019403']
+        routes=install.manager.archive_routes(record,{'choice':'builds.rebootfn.org'})
+        self.assertEqual(routes,['https://builds.rebootfn.org/windows-3.06.zip'])
+        with self.assertRaisesRegex(ValueError,'Unknown download source'):
+            install.manager.archive_routes(record,{'choice':'https://example.invalid/'})
 
     def test_exact_marker_only(self):
         self.target.mkdir(parents=True)
@@ -115,11 +177,24 @@ class Installer(unittest.TestCase):
         exe = fixture/'FortniteGame/Binaries/Win64/FortniteClient-Win64-Shipping.exe'
         exe.parent.mkdir(parents=True)
         exe.write_bytes(b'fixture')
-        subprocess.run([shutil.which('7zz'),'a','-t'+fmt,str(self.archive),'Engine','FortniteGame'],cwd=fixture,check=True,stdout=subprocess.DEVNULL)
+        stale = fixture/'.egstore/bps/Install'
+        (stale/'Engine').mkdir(parents=True)
+        stale_client = stale/exe.relative_to(fixture)
+        stale_client.parent.mkdir(parents=True)
+        stale_client.write_bytes(b'unfinished')
+        subprocess.run([shutil.which('7zz'),'a','-t'+fmt,str(self.archive),'Engine','FortniteGame','.egstore'],cwd=fixture,check=True,stdout=subprocess.DEVNULL)
         data = self.archive.read_bytes()
         with patch.object(install.manager,'download',side_effect=AssertionError('unexpected network request')), patch.dict(install.manager.items[self.key],dict(size=len(data),sha1=hashlib.sha1(data).hexdigest(),url='https://example.invalid/build.'+fmt,expanded=7)):
-            self.transfer('download')
+            with patch.object(install.manager,'scan_tree',side_effect=RuntimeError('Blocked scan')):
+                with self.assertRaisesRegex(RuntimeError,'Blocked scan'): self.transfer('download')
+            self.assertFalse(self.target.exists())
+            self.assertTrue(self.archive.is_file())
+            with patch.object(install.manager,'scan_tree') as scan:
+                self.transfer('download')
+                scan.assert_called_once()
             self.assertTrue(install.manager.valid(self.target))
+            self.assertFalse((self.target/'.egstore').exists())
+            self.assertEqual((self.target/exe.relative_to(fixture)).read_bytes(),b'fixture')
             self.assertEqual((self.target/'.chapter1-managed').read_text(),self.key)
             self.transfer('delete')
             self.assertFalse(self.target.exists())

@@ -2,7 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const icon = require('./icon.cjs')
 
-const runtime = ['catalog.json','launch-in-steam','manager.py','graphics.py','parallel.py']
+const runtime = ['catalog.json','download-sources.json','launch-in-steam','manager.py','graphics.py','parallel.py']
 const desktop = ['art.json','index.html','install.py','start-linux',
   'assets/Anton.ttf','assets/Anton-OFL.txt','assets/SourceSans.ttf','assets/SourceSans-OFL.txt','assets/mesh.svg']
 const source = path.resolve(__dirname, '../..')

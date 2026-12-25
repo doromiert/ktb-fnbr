@@ -30,7 +30,8 @@ def transfer(root, key, action, output, job, proc=Path('/proc')):
     if key not in manager.items or not key.isdecimal() or action not in ('download', 'delete', 'clear'):
         raise ValueError('Unknown build or action.')
     root.mkdir(exist_ok=True, parents=True)
-    # The legacy web manager may be active. It never writes to the desktop staging area.
+    # Archive downloads are isolated from the web manager. Both entry points
+    # use native.lock when staging a BuildPatch transfer.
     cache = root/'cache'/'desktop'
     for folder in (root/'builds', root/'cache', cache):
         if folder.is_symlink():
@@ -50,6 +51,11 @@ def transfer(root, key, action, output, job, proc=Path('/proc')):
         if parts.is_dir() and any(not f.is_file() or f.is_symlink() for f in parts.iterdir()):
             raise ValueError('Unexpected entry in transfer cache.')
         if action == 'clear':
+            if manager.items[key].get('format') == 'buildpatch':
+                manager.run_patch(key, 'clear', job)
+                if job.get('error'):
+                    raise RuntimeError(job['error'])
+                return
             manager.clear(archive)
             archive.unlink(missing_ok=True)
             return
@@ -58,7 +64,7 @@ def transfer(root, key, action, output, job, proc=Path('/proc')):
             if marker.is_symlink() or not marker.is_file() or marker.read_text().strip() != key:
                 raise RuntimeError('Only KTB-managed installations can be deleted.')
             check_inactive(key, proc)
-        else:
+        elif manager.items[key].get('format') != 'buildpatch':
             missing = [exe for exe in ('curl','bwrap','7zz') if not shutil.which(exe)]
             if missing:
                 raise RuntimeError('Install the missing download tools: ' + ', '.join(missing))
@@ -67,13 +73,13 @@ def transfer(root, key, action, output, job, proc=Path('/proc')):
         while thread.is_alive():
             phase = job.get('phase')
             if phase:
-                if phase == 'Verifying':
+                if phase == 'Verifying' or manager.items[key].get('format') == 'buildpatch':
                     done = job['done']
                 elif phase == 'Downloading':
                     done = manager.saved(archive)
                 else:
                     done = manager.size(archive)
-                output({'phase': phase, 'bytes': done, 'connections': job.get('connections',0),
+                output({'phase': phase, 'bytes': done, 'total': job.get('total'), 'connections': job.get('connections',0), 'source': job.get('source'),
                         'percent': job.get('percent') if phase == 'Extracting' else None})
             thread.join(0.35)
         if job.get('error'):
@@ -90,6 +96,8 @@ if __name__ == '__main__':
     try:
         base, key, action = sys.argv[1:4]
         job['requested_connections'] = int(sys.argv[4]) if len(sys.argv)>4 else 8
+        job['choice'] = sys.argv[5] if len(sys.argv)>5 else 'auto'
+        job['fastest'] = sys.argv[6] if len(sys.argv)>6 else None
         if job['requested_connections'] < 1:
             raise ValueError('Use a positive whole number of connections.')
         root = Path(base).resolve()

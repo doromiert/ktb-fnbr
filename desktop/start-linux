@@ -4,7 +4,7 @@ desktop=$(cd "$(dirname "$0")" && pwd)
 cd "$KTB_HOME"
 if [[ ${1:-} == session ]]; then
  # The direct session has no WPF window for the legacy Ctrl+Tab switcher.
- if [[ -x ./voice/launch-service ]]; then
+ if [[ -z ${KTB_RUNTIME:-} && -x ./voice/launch-service ]]; then
   voice="fortnite-duo-voice-$$"
   ./voice/launch-service "$voice" || echo 'Duos voice unavailable' >&2
   trap 'systemctl --user stop "$voice" 2>/dev/null || true' EXIT

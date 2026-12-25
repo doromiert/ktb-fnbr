@@ -9,12 +9,15 @@ on:
       - 'desktop/**'
       - 'patches/corev2*.patch'
       - 'bot-build/policy/**'
+      - 'bot-build/adapters/**'
+      - 'bot-build/test-*'
       - 'prepare-bots.py'
       - 'remix/**'
       - 'bot-build/build.py'
       - '.github/workflows/desktop.yml'
       - 'flake.nix'
       - 'catalog.json'
+      - 'download-sources.json'
       - 'launch-in-steam'
       - 'manager.py'
       - 'graphics.py'
@@ -32,6 +35,11 @@ jobs:
           persist-credentials: false
       - name: Check Remix behavior
         run: c++ -std=c++20 -Wall -Wextra -Werror -fsyntax-only remix/tests/*.cpp
+      - name: Check portable bot decisions
+        run: |
+          bot-build/test-policy
+          bot-build/test-radarnite
+          bot-build/test-velora
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
@@ -112,6 +120,8 @@ jobs:
         run: ./desktop/build-bots.ps1
       - run: npm ci --prefix desktop/packaging --ignore-scripts --no-audit --no-fund
       - run: npm --prefix desktop run test:package
+      - name: Check mirror selection, integrity and malware scan gates
+        run: node --test desktop/download-sources.test.cjs desktop/buildpatch.test.cjs desktop/malware.test.cjs
       - env:
           KTB_REQUIRE_BOTS: '1'
         run: npm --prefix desktop run package:${{ matrix.target }}

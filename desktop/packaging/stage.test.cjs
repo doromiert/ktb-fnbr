@@ -32,8 +32,11 @@ test('Package ships a real launcher directory without saved data or game assets'
     if(beta)assert.ok(fs.readFileSync(path.join(app,'desktop/index.html'),'utf8').includes('>KTB BETA '+beta+'<'))
     assert.ok(fs.existsSync(path.join(app,manifest.main)))
     const files=fs.readdirSync(app,{recursive:true}).map(f=>f.replaceAll('\\','/'))
-    for (const f of ['catalog.json','launch-in-steam','manager.py','graphics.py','parallel.py',
-      'desktop/install.py','desktop/preload.cjs','desktop/art.json','desktop/assets/Anton-OFL.txt','desktop/index.html']) {
+    for (const f of ['catalog.json','download-sources.json','launch-in-steam','manager.py','graphics.py','parallel.py',
+      'desktop/install.py','desktop/preload.cjs','desktop/art.json','desktop/assets/Anton-OFL.txt','desktop/index.html',
+      'desktop/chapters.js','desktop/runtimes.cjs','desktop/linked-launcher.cjs','desktop/chapter-install.cjs',
+      'desktop/buildpatch.cjs','desktop/buildpatch-install.cjs','desktop/buildpatch-cli.cjs',
+      'desktop/download-sources.cjs','desktop/malware.cjs']) {
       assert.ok(files.includes(f),f)
     }
     const scripts=fs.readdirSync(path.join(source,'desktop')).filter(f=>f.endsWith('.cjs')&&!f.endsWith('.test.cjs')&&f!=='smoke.cjs')

@@ -131,8 +131,8 @@ async function panelAction(a){
    const started=Date.now()
    footer.textContent='Checking Core…'
    try{
-    if(providerOf(build)==='radarnite'){
-     footer.textContent='Opening Radarnite…'
+    if(['radarnite','linked'].includes(providerOf(build))){
+     footer.textContent=providerOf(build)==='linked'?'Checking linked launcher…':'Opening Radarnite…'
      return notify(await core('launch',build.id))
     }
     const previous=await core('log','Launcher').catch(()=>'')

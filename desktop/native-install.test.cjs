@@ -55,22 +55,44 @@ for(const platform of ['darwin','win32']){
   assert.equal(await fs.readFile(p.join(cache,'other.7z'),'utf8'),'other')
  })
 }
+test('Two actual game folders still fail the single-install check',{skip:!tool},async t=>{
+ const root=await fixture(t)
+ for(const name of ['a','b']){
+  const folder=p.join(root,name),bin=p.join(folder,'FortniteGame','Binaries','Win64')
+  await fs.mkdir(p.join(folder,'Engine'),{recursive:true})
+  await fs.mkdir(bin,{recursive:true})
+  await fs.writeFile(p.join(bin,'FortniteClient-Win64-Shipping.exe'),'fixture')
+ }
+ await promisify(execFile)(tool,['a','-t7z','pair.7z','a','b'],{cwd:root,windowsHide:true})
+ const data=await fs.readFile(p.join(root,'pair.7z')),b=entry(data)
+ await assert.rejects(install({root,b,tool,request:async()=>new Response(data),op:'download',
+  signal:new AbortController().signal,report:()=>{}}),/Expected one game folder/)
+ assert.equal((await inspect(root,b)).installed,false)
+})
 for(const fmt of ['7z','zip'])test('Real 7-Zip publishes a validated '+fmt+' archive in a folder with spaces', {skip:!tool},async t=>{
  const root=await fixture(t)
  const exe=p.join('FortniteGame','Binaries','Win64','FortniteClient-Win64-Shipping.exe')
  await fs.mkdir(p.join(root,'wrapper','Engine'),{recursive:true})
  await fs.mkdir(p.join(root,'wrapper',p.dirname(exe)),{recursive:true})
  await fs.writeFile(p.join(root,'wrapper',exe),'fixture')
+ const stale=p.join(root,'wrapper','.egstore','bps','Install')
+ await fs.mkdir(p.join(stale,'Engine'),{recursive:true})
+ await fs.mkdir(p.dirname(p.join(stale,exe)),{recursive:true})
+ await fs.writeFile(p.join(stale,exe),'unfinished')
  await promisify(execFile)(tool,['a','-t'+fmt,'game.'+fmt,'wrapper'],{cwd:root,windowsHide:true})
  const data=await fs.readFile(p.join(root,'game.'+fmt)),b=entry(data)
  b.url='https://example.invalid/build.'+fmt
  const phases=[]
- const params={root,b,tool,request:async()=>new Response(data),signal:new AbortController().signal,report:m=>phases.push(m.phase)}
+ const params={root,b,tool,request:async()=>new Response(data),signal:new AbortController().signal,report:m=>phases.push(m.phase),
+  scan:async({dir})=>{assert.equal(await fs.readFile(p.join(dir,exe),'utf8'),'fixture');phases.push('Scanned')}}
+ await assert.rejects(install({...params,op:'download',scan:async()=>{throw Error('Threat detected')}}),/Threat detected/)
+ assert.equal((await inspect(root,b)).installed,false)
  await install({...params,op:'download'})
- assert(phases.includes('Verifying')&&phases.includes('Extracting'))
+ assert(phases.includes('Verifying')&&phases.includes('Extracting')&&phases.at(-1)==='Scanned')
  assert.deepEqual(await inspect(root,b),{installed:true,managed:true,partial:false})
  const dest=p.join(root,'builds','CL-'+id)
  assert.equal(await fs.readFile(p.join(dest,exe),'utf8'),'fixture')
+ await assert.rejects(fs.stat(p.join(dest,'.egstore')),{code:'ENOENT'})
  await assert.rejects(install({...params,op:'delete',platform:'win32',idle:async()=>{throw Error('busy')}}),/busy/)
  await fs.writeFile(p.join(dest,'.chapter1-managed'),'different')
  await assert.rejects(install({...params,op:'delete'}),/managed/)

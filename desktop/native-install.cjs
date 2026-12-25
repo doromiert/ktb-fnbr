@@ -2,6 +2,7 @@
 // Never accept URLs, checksums, commands or destination paths from the renderer.
 const fs=require('node:fs/promises')
 const {createReadStream}=require('node:fs')
+const {host,pool,routes,archiveRange}=require('./download-sources.cjs')
 const {spawn,execFile}=require('node:child_process')
 const {promisify}=require('node:util')
 const {createHash}=require('node:crypto')
@@ -65,7 +66,7 @@ async function enableSparse(file,signal){
   return false
  }
 }
-async function download(file,b,signal,report,request=fetch,connections=8,checkSpace=false,prepareSparse=enableSparse){
+async function download(file,b,signal,report,request=fetch,connections=8,checkSpace=false,prepareSparse=enableSparse,mirrors=pool(routes(b))){
  if(!Number.isSafeInteger(connections)||connections<1)throw Error('Invalid connection count.')
  signal.throwIfAborted()
  const {meta,size,ranges,bytes:initial}=await savedDownload(file,b)
@@ -89,24 +90,28 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
  }
  function progress(phase='Downloading'){
   last=Date.now()
-  report({phase,bytes,connections:active})
+  report({phase,source:host(mirrors.first),bytes,connections:active})
  }
  async function fetchPart(part){
-  const end=part[1]
+  const end=part[1],tried=new Set()
   for(let attempt=0;part[0]<end;attempt++){
    cancel.throwIfAborted()
-   const start=part[0],ranged=start>0||end<b.size
+   const url=mirrors.next(tried)
+   const {offset:base,size:remoteSize}=archiveRange(b,url)
+   const start=part[0],ranged=base>0||start>0||end<b.size
+   tried.add(url)
    const timeout=new AbortController()
    let timer
    const touch=()=>{clearTimeout(timer);timer=setTimeout(()=>timeout.abort(),45000)}
    touch()
    try{
     const headers={'Accept-Encoding':'identity'}
-    if(ranged)headers.Range='bytes='+start+'-'+(end===b.size?'':end-1)
-    const response=await request(b.url,{signal:AbortSignal.any([cancel,timeout.signal]),headers})
+    if(ranged)headers.Range='bytes='+(start+base)+'-'+(end+base===remoteSize?'':end+base-1)
+    const response=await request(url,{signal:AbortSignal.any([cancel,timeout.signal]),headers,
+     redirect:url===b.url?'follow':'error'})
     if(response.url&&!response.url.startsWith('https:'))throw Error('Insecure archive redirect.')
     if(ranged&&response.status===200)throw Object.assign(Error('Server ignored byte ranges.'),{noRange:true})
-    if(ranged?response.status!==206||response.headers.get('content-range')!=='bytes '+start+'-'+(end-1)+'/'+b.size:response.status!==200)
+    if(ranged?response.status!==206||response.headers.get('content-range')!=='bytes '+(start+base)+'-'+(end+base-1)+'/'+remoteSize:response.status!==200)
      throw Error('Unexpected archive response (HTTP '+response.status+').')
     const length=response.headers.get('content-length')
     if(length!==null&&Number(length)!==end-start)throw Error('Archive size differs from the catalog.')
@@ -136,7 +141,14 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
    }catch(e){
     timeout.abort()
     cancel.throwIfAborted()
-    if(e.noRange||attempt===3||part[0]===end)throw e
+    if(attempt>=Math.max(3,mirrors.count-1)||part[0]===end)throw e
+    mirrors.failed(url)
+    if(tried.size<mirrors.count){
+     progress('Retrying download')
+     continue
+    }
+    if(e.noRange)throw e
+    tried.clear()
     progress('Retrying download')
     await wait(1000*(attempt+1),undefined,{signal:cancel})
    }finally{clearTimeout(timer)}
@@ -176,7 +188,7 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
   if(!fallback)progress()
   await fs.rm(meta,{force:true})
  }finally{await output.close()}
- if(fallback)return download(file,b,signal,report,request,1,checkSpace,prepareSparse)
+ if(fallback)return download(file,b,signal,report,request,1,checkSpace,prepareSparse,mirrors)
 }
 async function verify(file,b,signal,report){
  const hash=createHash('sha1')
@@ -209,6 +221,9 @@ async function unpack(tool,archive,work,signal,report,format='7z'){
   signal.throwIfAborted()
   report({phase:listing?'Checking archive':'Extracting'})
   const args=listing?['l','-ba','-slt']:['x','-y','-mmt=4','-snl-','-snh-','-sns-','-bsp1','-bso0']
+  // Epic's update cache can contain a second, unfinished copy of the game.
+  // Still inspect all entry names and links before extracting the live tree.
+  if(!listing)args.push('-xr!.egstore')
   const child=spawn(tool,[...args,'-t'+format,'-sccUTF-8','--',archive],{cwd:work,windowsHide:true,stdio:['ignore','pipe','ignore']})
   const done=new Promise(resolve=>{
    child.once('error',()=>resolve(-1))
@@ -268,7 +283,7 @@ async function checkWindowsIdle(){
  const {stdout}=await promisify(execFile)(p.join(process.env.SystemRoot,'System32','tasklist.exe'),['/FO','CSV','/NH'],{windowsHide:true,timeout:6000,maxBuffer:8*1024**2})
  if(/^"(?:KtbHost|FortniteClient-Win64-Shipping)\.exe"/im.test(stdout))throw Error('Close the running game and its servers before deleting a build.')
 }
-async function install({root,b,op,tool,signal,report,request,connections=8,idle=checkWindowsIdle,platform=process.platform}){
+async function install({root,b,op,tool,signal,report,request,connections=8,idle=checkWindowsIdle,platform=process.platform,choice,fastest,scan=require('./malware.cjs').scanTree}){
  const key=b.id
  if(!/^\d+$/.test(key)||!['download','clear','delete'].includes(op))throw Error('Unknown transfer.')
  const builds=p.join(root,'builds'),cache=p.join(root,'cache','desktop')
@@ -284,6 +299,7 @@ async function install({root,b,op,tool,signal,report,request,connections=8,idle=
   const a=await stat(file),dir=await stat(dest)
   if(a&&(!a.isFile()||a.nlink!==1)||dir&&!dir.isDirectory())throw Error('Unexpected link in transfer paths.')
   async function clearDownload(){
+   if(b.format==='buildpatch')return require('./buildpatch-install.cjs').clearBuildPatch(root,b)
    for(const suffix of ['.ranges.tmp','.ranges',''])await fs.rm(file+suffix,{force:true})
   }
   if(op==='clear'){await clearDownload();return}
@@ -298,8 +314,12 @@ async function install({root,b,op,tool,signal,report,request,connections=8,idle=
    return
   }
   if(dir)throw Error('Build folder already exists.')
+  if(b.format==='buildpatch'){
+   await require('./buildpatch-install.cjs').installBuildPatch({root,b,signal,report,request,connections,choice,fastest,scan})
+   return
+  }
   await fs.access(tool,fs.constants.X_OK).catch(()=>{throw Error('Native extractor missing. Install the complete KTB package.')})
-  await download(file,b,signal,report,request,connections,true)
+  await download(file,b,signal,report,request,connections,true,enableSparse,pool(routes(b,choice,fastest)))
   await verify(file,b,signal,report)
   const work=await fs.mkdtemp(p.join(builds,'.ktb-'+key+'-'))
   try{
@@ -307,6 +327,8 @@ async function install({root,b,op,tool,signal,report,request,connections=8,idle=
    report({phase:'Checking game files'})
    const found=await findGame(work,signal)
    if(found.length!==1)throw Error('Expected one game folder containing Engine and FortniteGame.')
+   await scan({root,dir:found[0],signal,report})
+   signal.throwIfAborted()
    await fs.writeFile(p.join(found[0],'.chapter1-managed'),key,{flag:'wx'})
    signal.throwIfAborted()
    if(await stat(dest))throw Error('Build folder already exists.')
@@ -318,10 +340,10 @@ async function install({root,b,op,tool,signal,report,request,connections=8,idle=
 if(parentPort&&workerData?.ktbTransfer){
  const controller=new AbortController()
  parentPort.on('message',()=>controller.abort())
- const {root,key,op,resources,connections}=workerData
+ const {root,key,op,resources,connections,choice,fastest}=workerData
  const report=msg=>parentPort.postMessage(msg)
  const tool=p.join(resources,'ktb-tools',process.platform==='win32'?'7za.exe':'7zz')
- install({root,connections,b:catalog.find(x=>x.id===key),op,tool,signal:controller.signal,report})
+ install({root,connections,choice,fastest,b:catalog.find(x=>x.id===key),op,tool,signal:controller.signal,report})
   .then(()=>report({complete:true}),e=>report(controller.signal.aborted?{complete:true,paused:true}:{error:e.message}))
   .finally(()=>parentPort.close())
 }
