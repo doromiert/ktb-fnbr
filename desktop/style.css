@@ -60,7 +60,9 @@ dialog .tabs button{flex:1;background-color:#081b3b}
 dialog .tabs .on{background:var(--yellow)}
 .version{padding:.52em .7em}
 .version>span{flex:1}
-.version .runtime-label{display:block;color:#a8d7ff;text-align:left;min-width:0;font-size:.79em}
+.version .install-size{text-align:right;font-variant-numeric:tabular-nums}
+.version .archive-size{display:block;color:#a8c3e6;font-size:.92em}
+.version .runtime-label{display:block;color:#a8d7ff;text-align:left;min-width:0;margin-left:0;font-size:.79em}
 .version button{font-size:.87em;width:6.5em;padding:.35em .2em;background:#244575}
 .version .delete{color:#ffbec4;background:#57283e}
 .version button:hover{background:#386294;color:white}

@@ -246,6 +246,46 @@ test('Season tiles reflow while buttons, type and keyboard navigation stay usabl
  assert.equal(await p.locator('#field-bPath').inputValue(),'D:\\Games\\CL-4019403')
 })
 
+test('Season 3 and Remix show one measured installation separately from its download', {skip:!process.env.KTB_BROWSER},async t=>{
+ const {chromium}=require(process.env.KTB_PLAYWRIGHT||'playwright')
+ const browser=await chromium.launch({executablePath:process.env.KTB_BROWSER,args:['--disable-gpu']})
+ t.after(()=>browser.close())
+ const p=await browser.newPage({viewport:{width:1920,height:1080}})
+ p.setDefaultTimeout(3000)
+ await p.addInitScript(list=>{
+  window.measuredIds=[]
+  window.ktb={
+   library:async()=>list.map(b=>({...b,installed:b.id==='4019403',managed:true})),
+   bytes:id=>new Promise(resolve=>{window.measuredIds.push(id);window.finishSize=resolve}),
+   core:async op=>op==='config'?{builds:[],profiles:{},servers:{}}:null
+  }
+ },require('../catalog.json'))
+ await p.goto(pathToFileURL(path.resolve(__dirname,'index.html')).href)
+ const click=action=>p.locator('[data-act="'+action+'"]').first().click()
+ await click('manage-3')
+ await click('season-3')
+ const size=p.locator('#bytes-4019403')
+ assert.equal(await size.textContent(),'Measuring…')
+ assert.equal(await p.locator('#bytes-3901517').textContent(),'7.4 GB archive')
+ assert.equal(await p.getByText('Shared with Remix',{exact:true}).count(),1)
+ await p.evaluate(()=>window.finishSize(17409614902))
+ assert.equal(await size.textContent(),'17.4 GB on disk')
+ assert.equal(await p.locator('.archive-size').textContent(),'6.0 GB archive')
+ for(const [width,height] of [[760,490],[1920,1080],[3840,2160]]){
+  await p.setViewportSize({width,height})
+  assert.ok(await p.locator('.installs').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+ }
+ await p.locator('dialog .top [data-act="dismiss"]').click()
+ await click('remix-manage')
+ await click('remix-installs')
+ assert.equal(await p.locator('.installs .version').count(),1)
+ assert.equal(await size.textContent(),'17.4 GB on disk')
+ assert.equal(await p.locator('.archive-size').textContent(),'6.0 GB archive')
+ assert.deepEqual(await p.evaluate(()=>window.measuredIds),['4019403'])
+ await click('delete-4019403')
+ assert.match(await p.locator('dialog').textContent(),/folder shared by Season 3 v3\.6 and Remix/)
+})
+
 test('Remix downloads the exact build and launches it distinctly from stock Season 3', {skip:!process.env.KTB_BROWSER},async t=>{
  const {chromium}=require(process.env.KTB_PLAYWRIGHT||'playwright')
  const browser=await chromium.launch({executablePath:process.env.KTB_BROWSER,args:['--disable-gpu']})

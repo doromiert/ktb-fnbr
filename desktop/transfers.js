@@ -31,24 +31,44 @@ function downloadPercent(bytes,total){
  const percent=100*bytes/total
  return bytes>0&&percent<0.1?'<0.1%':Math.min(99.9,percent).toFixed(1)+'%'
 }
-function installRow(b,current){
+function installedSize(b){
+ if(b.bytes==null)return b.measured?'Size unavailable':'Measuring…'
+ return gb(b.bytes)+' on disk'
+}
+async function measureInstall(b){
+ b.measured=false
+ b.bytes=null
+ let bytes
+ try{bytes=await window.ktb?.bytes?.(b.id)}catch{bytes=null}
+ if(!b.installed)return
+ b.bytes=bytes
+ b.measured=true
+ const label=$('#bytes-'+b.id)
+ if(label)label.textContent=installedSize(b)
+}
+function installRow(b,current,remix=false){
  const pending=job?.key===b.id
- let size=b.installed?b.bytes==null?(b.measured?'Unknown':'Measuring…'):gb(b.bytes):b.localOnly?'From disk':gb(b.size)
- if(!pending&&b.partial&&b.savedBytes!=null)size=downloadAmount(b.savedBytes)+' saved · '+esc(downloadPercent(b.savedBytes,b.size))
+ const archive=!b.localOnly&&b.size>0?gb(b.size)+' archive':''
+ let size=b.installed?installedSize(b):archive||'From disk'
+ if(!b.installed&&!pending&&b.partial&&b.savedBytes!=null)size=downloadAmount(b.savedBytes)+' saved · '+esc(downloadPercent(b.savedBytes,b.size))
  let action
  if(pending)action=job.pausing?'<small>Pausing…</small>':job.op==='download'?act('pause-'+b.id,'Pause','get'):'<small>Working…</small>'
  else if(b.installed)action=b.managed?act('delete-'+b.id,'Delete','delete'):'<small>Local build</small>'
  else if(b.localOnly)action=act('local-'+b.id,'Add local','get')
  else action=(b.partial?act('clear-'+b.id,'Clear','delete'):'')+act('version-'+b.id,b.partial?'Resume':'Download','get')
- const support=b.s>10?'<small class="runtime-label">'+esc(runtimeLabel(b))+'</small>':''
- return '<div class="version '+(current===b?'on':'')+'"><span>v'+b.v+' <small>CL '+b.id+'</small>'+support+'</span><small id="bytes-'+b.id+'">'+size+'</small>'+action+'</div>'
+ const detail=b.s>10?runtimeLabel(b):!remix&&b.id===remixBuildId?'Shared with Remix':''
+ const support=detail?'<small class="runtime-label">'+esc(detail)+'</small>':''
+ const sizes='<small class="install-size"><span id="bytes-'+b.id+'">'+size+'</span>'+
+  (b.installed&&archive?'<span class="archive-size">'+archive+'</span>':'')+'</small>'
+ return '<div class="version '+(current===b?'on':'')+'"><span>v'+b.v+' <small>CL '+b.id+'</small>'+support+'</span>'+sizes+action+'</div>'
 }
 function confirmTransfer(action,id){
  const b=builds.find(x=>x.id===id)
  if(!b||b.localOnly)return
  if(job)return notify('Finish the current transfer first.')
  const label={delete:'Delete',download:b.partial?'Resume':'Download',clear:'Clear partial download for'}[action]
- const explanation=action==='delete'?'This permanently deletes the managed game folder and all files in it. Core settings and player accounts are kept.':action==='clear'?'Delete the saved download segments for this version?':'Community archive · '+gb(b.size)+' download. KTB verifies the archive before extraction.'
+ const folder=b.id===remixBuildId?'the folder shared by Season 3 v'+b.v+' and Remix':'the managed game folder'
+ const explanation=action==='delete'?'This permanently deletes '+folder+' and all files in it. Core settings and player accounts are kept.':action==='clear'?'Delete the saved download segments for this version?':'Community archive · '+gb(b.size)+' download. KTB verifies the archive before extraction.'
  const detail=managementOnly?'This archive contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.':runtimeNote(b)
  const platformNote=action==='download'?((b.expanded?'<p>Allow '+gb(b.expanded+b.size+256*1024**2)+' free for download and extraction.</p>':'')+(detail?'<p>'+esc(detail)+'</p>':'')):''
  const saved=b.partial&&b.savedBytes!=null?'<p>'+downloadAmount(b.savedBytes)+' of '+gb(b.size)+' saved ('+esc(downloadPercent(b.savedBytes,b.size))+')</p>':''
@@ -150,12 +170,7 @@ window.ktb?.onTransfer?.(message=>{
  if(!b.installed&&choices.get(b.s)===b)choices.delete(b.s)
  if(message.installed&&!message.error){
   choices.set(b.s,b)
-  b.measured=false
-  window.ktb.bytes(b.id).then(value=>{
-   b.bytes=value;b.measured=true
-   const label=$('#bytes-'+b.id)
-   if(label)label.textContent=value==null?'Unknown':gb(value)
-  })
+  measureInstall(b)
  }
  refreshTransferTiles()
  if(dialog.open&&($('#job-detail')||($('.installs')&&season===b.s)))manage(b.s,true)

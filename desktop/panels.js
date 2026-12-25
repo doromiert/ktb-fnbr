@@ -22,11 +22,7 @@ async function loadCore(){
    if(b.installed!==installed){
     b.installed=installed;changed=true
     if(!installed)choices.delete(b.s)
-    if(installed&&window.ktb?.bytes)ktb.bytes(b.id).then(bytes=>{
-     b.bytes=bytes;b.measured=true
-     const label=$('#bytes-'+b.id)
-     if(label)label.textContent=bytes==null?'Unknown':gb(bytes)
-    }).catch(()=>{b.measured=true})
+    if(installed)measureInstall(b)
    }
   }
   if(changed&&page===0)render()

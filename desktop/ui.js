@@ -287,7 +287,7 @@ function manage(n,install=false,remixBuild=null){
  const tabs='<div class="tabs">'+(current&&!managementOnly?act(manageAction,coreBuild(current)?'Launch settings':'Build details',install?'':'on'):'')+act(installsAction,'Install manager',install||!current?'on':'')+'</div>'
  const note=remixBuild?'<p class="match-note">This install and its launch settings are shared with '+title(n)+' v'+esc(remixBuild.v)+'.</p>':''
  if(install||!current){
-  const rows=list.filter(b=>!b.localOnly||b.installed).map(b=>installRow(b,current)).join('')
+  const rows=list.filter(b=>!b.localOnly||b.installed).map(b=>installRow(b,current,!!remixBuild)).join('')
   const local=!managementOnly&&n>10?act('local-season-'+n,'Add local build','blue'):''
   return show(caption,tabs+note+'<div class="form installs">'+rows+'</div>'+local)
  }
@@ -415,12 +415,7 @@ render()
   if(managementOnly)initUpdates()
   else{loadCore();checkGame().then(initUpdates);setInterval(checkGame,1200)}
  }
- for(const b of builds.filter(b=>b.installed)){
-  b.bytes=await window.ktb?.bytes?.(b.id)
-  b.measured=true
-  const label=$('#bytes-'+b.id)
-  if(label)label.textContent=b.bytes==null?'Unknown':gb(b.bytes)
- }
+ for(const b of builds.filter(b=>b.installed))await measureInstall(b)
 })()
 window.ktb?.protons?.().then(list=>{protons=list;})
 // Windows can also maximize or restore through dragging and keyboard shortcuts.
