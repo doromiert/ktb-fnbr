@@ -13,7 +13,7 @@ On Windows, drag the KTB header to move the window or double-click it to maximiz
 * **Radarnite** marks builds handled by the optional [Radarnite launcher](https://github.com/Radarnite/radarnite-launcher). Install it in the default Windows location, inside the KTB Proton prefix on Linux. In Radarnite select the folder containing the `CL-<number>` directories, then use **Check again** in KTB. The external launcher supplies its own server and bots. KTB bot options do not apply. Builds from 16 through 19 are experimental. Disable BotsAI in Radarnite for 17.50.
 * **Install only** means KTB can manage the files but has no matching session host. For local builds choose **Add local build** and select the directory containing both `Engine` and `FortniteGame`. Removing a local reference keeps the original files.
 
-KTB selects the runtime by changelist. Two builds with the same version label can need different hosts. The chapter add-on contains the host, server, client components and local backend. It contains no game installation. For source builds see [chapter runtime](../patches/README.md#chapter-runtime).
+KTB selects the runtime by changelist. Two builds with the same version label can need different hosts. The chapter add-on contains the host, server, client components and local backend. It contains no game installation or news and tournament artwork. Some optional menu tiles can be blank. For source builds see [chapter runtime](../patches/README.md#chapter-runtime).
 
 ## Playing a match
 

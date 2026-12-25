@@ -271,3 +271,11 @@ test('On Windows the archive is sparse before a far-ahead write',
  const {savedDownload}=require('./native-install.cjs')
  assert.equal((await savedDownload(file,b)).bytes,65536)
 })
+
+test('7-Zip archive-open counters do not report false extraction progress',()=>{
+ const {extractionPercent}=require('./native-install.cjs')
+ assert.equal(extractionPercent(' 90% 4096 Open\b\b\b  0%'),null)
+ assert.equal(extractionPercent(' 90% 4096 Open\b\b\b  0%\b  9% 98 - folder/name.json'),9)
+ assert.equal(extractionPercent('25% 322 - a\b\b27% 512 - b'),27)
+ assert.equal(extractionPercent('100% in the middle of a file name'),null)
+})

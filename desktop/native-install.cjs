@@ -196,6 +196,12 @@ function safeEntry(name){
  return name.split(/[\\/]/).every(part=>part&&!/[. ]$|[:\x00-\x1f]/.test(part)&&
   !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part))
 }
+// 7-Zip prints a separate 0–100% "Open" pass before it extracts a
+// large archive. Only the file counter followed by a dash denotes extraction.
+function extractionPercent(chunk){
+ const match=[...chunk.matchAll(/(?:^|[\s\x08])(\d{1,3})%\s+\d+\s+-\s/g)].at(-1)
+ return match?Math.min(100,Number(match[1])):null
+}
 async function unpack(tool,archive,work,signal,report,format='7z'){
  // Inspect the verified archive before writing anything. Reject links, streams,
  // device names, absolute paths and traversal on both host filesystems.
@@ -213,7 +219,7 @@ async function unpack(tool,archive,work,signal,report,format='7z'){
   let bytes=0,files=0,last=0
   try{
    // 7-Zip overwrites the percentage with backspaces, without line breaks.
-   let tail=''
+   let tail='',shown=-1
    for await(const line of listing?createInterface({input:child.stdout}):child.stdout){
     if(listing){
      if(line.startsWith('Path = ')){
@@ -225,9 +231,13 @@ async function unpack(tool,archive,work,signal,report,format='7z'){
      if(/^Size = \d+$/.test(line))bytes+=Number(line.slice(7))
     }else{
      const chunk=tail+line.toString()
-     const match=[...chunk.matchAll(/(?:^|[\s\x08])(\d{1,3})%/g)].at(-1)
-     tail=chunk.slice(-4).split('%').at(-1)
-     if(match&&Date.now()-last>250){report({phase:'Extracting',percent:Number(match[1])});last=Date.now()}
+     const percent=extractionPercent(chunk)
+     tail=chunk.slice(-48)
+     if(percent!==null&&percent>shown&&Date.now()-last>250){
+      report({phase:'Extracting',percent})
+      shown=percent
+      last=Date.now()
+     }
     }
    }
    const code=await done
@@ -315,4 +325,4 @@ if(parentPort&&workerData?.ktbTransfer){
   .then(()=>report({complete:true}),e=>report(controller.signal.aborted?{complete:true,paused:true}:{error:e.message}))
   .finally(()=>parentPort.close())
 }
-module.exports={install,safeEntry,download,unpack,savedDownload}
+module.exports={install,safeEntry,download,unpack,savedDownload,extractionPercent}

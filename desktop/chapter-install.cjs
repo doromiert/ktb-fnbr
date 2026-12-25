@@ -7,8 +7,8 @@ const {unpack}=require('./native-install.cjs')
 
 const release={
  url:'https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.11/KTB-0.1.0-beta.1.11-core-chapters.zip',
- bytes:148002813,
- sha256:'6138d9d4806c69e35cf5e630352fd03044b0bb3df2f7cd732ff08050b90a06c0'
+ bytes:100023384,
+ sha256:'1fbba5b1a7f3ffc314af13871df792764993c47e8782385c42cc130e264b33b2'
 }
 async function extractor(root){
  if(process.platform==='win32')return p.join(process.resourcesPath,'ktb-tools','7za.exe')
@@ -26,6 +26,9 @@ async function installChapter(root,id,report,signal,{request=fetch,archive=relea
  await fs.mkdir(p.dirname(dest),{recursive:true})
  const work=await fs.mkdtemp(p.join(p.dirname(dest),'.ktb-chapter-'))
  try{
+  const disk=await fs.statfs(work)
+  if(disk.bavail*disk.bsize<archive.bytes+1750*1024**2)throw Error('Free up 2 GB for chapter setup.')
+  signal.throwIfAborted()
   const path=p.join(work,'runtime.zip')
   report('Downloading chapter runtime…')
   const response=await request(archive.url,{signal})
@@ -49,7 +52,8 @@ async function installChapter(root,id,report,signal,{request=fetch,archive=relea
   if(count!==archive.bytes||hash.digest('hex')!==archive.sha256)throw Error('The chapter runtime failed verification. Please retry.')
   await fs.mkdir(p.join(work,'runtimes'))
   await unpack(tool||await extractor(root),path,p.join(work,'runtimes'),signal,
-   ({phase,percent})=>report(phase+' chapter runtime'+(percent==null?'…':' · '+percent+'%')),'zip')
+   ({phase,percent})=>report(phase==='Checking archive'?'Checking chapter runtime…':
+    'Extracting chapter runtime'+(percent==null?'…':' · '+percent+'%')),'zip')
   if(!await chapterReady(work,process.platform,id))throw Error('Incomplete chapter runtime.')
   signal.throwIfAborted()
   if(await exists(dest))throw Error('The chapter runtime folder changed during setup. Check again.')

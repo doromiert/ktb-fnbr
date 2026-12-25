@@ -34,9 +34,25 @@ def backend(folder, work):
         git(source, 'fetch', '--depth=1', '--no-tags', 'https://github.com/PongooDev/Core-Backend.git', BACKEND)
     archive = work/'backend.tar'
     git(source, '-c', 'core.autocrlf=false', 'archive', '--format=tar', '--output', archive, BACKEND,
-        'LICENSE', 'package.json', 'package-lock.json', 'src', 'gamedata')
+        'LICENSE', 'package.json', 'package-lock.json', 'src', 'gamedata',
+        ':(exclude)src/services/content/playlist-images', ':(exclude)src/services/content/season-news',
+        ':(exclude)src/tournaments/images')
     with tarfile.open(archive) as tar:
         tar.extractall(folder, filter='data')
+    # The backend enumerates optional tile folders on startup. Keep the
+    # directories in the ZIP even though no news or event artwork is shipped.
+    for name in ('services/content/playlist-images', 'services/content/season-news', 'tournaments/images/epic'):
+        directory = folder/'src'/name
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory/'.keep').touch()
+    showdown = folder/'src/tournaments/showdown.js'
+    js = showdown.read_text()
+    guard = 'if (!slot && !epic) return res.status(404).end();'
+    if js.count(guard) != 1:
+        raise ValueError('Unexpected tournament artwork handler')
+    showdown.write_text(js.replace(guard, guard + '''
+  // KTB ships the server without event artwork.
+  if (!fs.existsSync(epic ? epicSeasonImagePath(name) : path.join(imageDir, slot.file))) return res.status(404).end();'''))
     # An offline builder may supply a preinstalled checkout with the same lock.
     # Do not publish a symlink back to anyone's working copy.
     deps = os.environ.get('KTB_BACKEND_DEPS')

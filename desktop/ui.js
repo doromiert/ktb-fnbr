@@ -140,7 +140,7 @@ window.ktb?.onRuntime?.(message=>{
 function runtimeSetup(b){
  const radar=providerOf(b)==='radarnite'
  const detail=radar?'Install Radarnite in its default Windows location'+(window.ktb?.platform==='linux'?' in KTB’s Proton prefix':'')+'. Set its builds folder to the parent of CL-'+b.id+'.':
-  'Download the matching host, server and backend from the KTB release (148 MB). Allow 2 GB of free space.'
+  'Download the matching host, server and backend from the KTB release (100 MB). Allow 2 GB of free space.'
  show('Set up '+(radar?'Radarnite':'KTB chapters'),'<p>'+esc(runtimeNote(b))+'</p><p>'+esc(detail)+'</p>'+
   (!radar&&runtimeProgress?'<p role="status" id="runtime-progress">'+esc(runtimeProgress)+'</p>'+act('cancel-chapter','Cancel','blue'):
    (radar?act('open-radarnite','Radarnite releases','blue'):act('install-chapter-'+b.id,'Install runtime','play'))+
