@@ -112,7 +112,15 @@ dialog:has(.editor){width:min(47em,94vw);max-height:92vh}
 .tile h3{font-size:1.72em;margin-bottom:.07em}
 .remix-title{display:flex;align-items:baseline;gap:.45em;white-space:nowrap}
 .remix-title span{font-size:.94em;font-weight:800;color:#dbeaff}
-.remix-features{margin:.16em 0 .1em;padding:0;list-style:none;color:#dbeaff;font-size:.74em;font-weight:750;line-height:1.24}
+.remix-card:after{background:linear-gradient(transparent 8%,#06143155 37%,#061431f5 100%)}
+.remix-card .text{padding:.68em .7em .55em;text-shadow:0 .08em .18em #020819,0 0 .4em #020819}
+.remix-card .remix-title{margin-bottom:.22em}
+.remix-features{margin:0;padding:0;list-style:none;color:#f0f6ff;font-size:.68em;font-weight:800;line-height:1.27;max-width:100%}
+.remix-features li{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.remix-card.transfer-active .remix-features{display:none}
+.remix-card.transfer-active .text{padding-top:.55em}
+.remix-manage-note{display:grid;gap:.42em;padding:.68em .8em;margin-bottom:.7em;background:#0b1c3b;border-left:.22em solid var(--yellow)}
+.remix-manage-note p{font-size:.82em;line-height:1.28;color:#d8e8fb}
 .page h1{font-size:2.36em}
 .add{padding:.44em 1em;background:#18386bd9;border:1px solid #90b8e4}
 .library-actions,.transfer-paths .row{flex-wrap:wrap}

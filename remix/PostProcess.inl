@@ -48,6 +48,13 @@ namespace PostProcess
             Override(name, true);
         }
 
+        float* FocalDistance() const
+        {
+            auto field = Field(schema, L"DepthOfFieldFocalDistance", CASTCLASS_UFloatProperty);
+            return data && field && field->ElementSize == sizeof(float)
+                ? field->ContainerPtrToValuePtr<float>(data) : nullptr;
+        }
+
         void Mode(const wchar_t* name, uint8_t value, bool enabled = true)
         {
             if (!enabled) return Override(name, false);
@@ -126,6 +133,100 @@ namespace PostProcess
     static std::vector<FocusComponent> focusComponents;
     static float focusBlend = 0.f;
 
+    namespace Aim
+    {
+        struct SavedDistance
+        {
+            FWeakObjectPtr component;
+            float distance;
+        };
+        static std::vector<SavedDistance> saved;
+        static TWeakObjectPtr<AFortWeapon> active;
+        static UClass* componentType = nullptr;
+        static bool allowed = false;
+
+        static AFortWeapon* TargetedWeapon(APlayerController* pc)
+        {
+            if (!pc || !allowed || !manager.IsValid()) return nullptr;
+            auto pawn = Cast<AFortPawn>(reinterpret_cast<UObject*>(pc->GetPawn()));
+            if (!pawn || pawn->IsPendingKill() || pawn->bIsDying || pawn->bIsDBNO) return nullptr;
+            static TWeakObjectPtr<AFortPawn> previousPawn;
+            static UBoolProperty* targeting = nullptr;
+            if (pawn != previousPawn.Get())
+            {
+                previousPawn = pawn;
+                targeting = Flag(pawn->GetClass(), L"bIsTargeting");
+            }
+            if (!targeting || !targeting->GetPropertyValue_InContainer(pawn)) return nullptr;
+            auto weapon = static_cast<AFortWeapon*>(pawn->CurrentWeapon);
+            return weapon && !weapon->IsPendingKill() && weapon->WeaponData ? weapon : nullptr;
+        }
+
+        static bool IsSniper(AFortWeapon* weapon)
+        {
+            const auto name = weapon->WeaponData->GetName();
+            // NoScope is the Hunting Rifle. Crossbows also use the Sniper prefix.
+            return name.StartsWith(L"WID_Sniper_BoltAction_Scope_") ||
+                   name.StartsWith(L"WID_Sniper_Standard_Scope_") ||
+                   name.StartsWith(L"WID_Sniper_NoScope_");
+        }
+
+        static void Extend(UObject* component)
+        {
+            Settings settings(component);
+            auto distance = settings.FocalDistance();
+            if (!distance || !std::isfinite(*distance) || *distance >= Profiles::SniperFocusDistance) return;
+            auto enabled = Flag(settings.schema, L"bOverride_DepthOfFieldFocalDistance");
+            if (!enabled || !enabled->GetPropertyValue_InContainer(settings.data)) return;
+            auto existing = std::find_if(saved.begin(), saved.end(),
+                [component](const SavedDistance& item) { return item.component.Get() == component; });
+            if (existing == saved.end()) saved.push_back({component, *distance});
+            else existing->distance = *distance;
+            *distance = Profiles::SniperFocusDistance;
+        }
+
+        static void Scope()
+        {
+            // Also handle live copies created before the templates loaded.
+            // In B_Ranged_Generic, 10 is DownScope and 11 is the reticle.
+            auto weapon = active.Get();
+            if (!weapon || weapon->IsPendingKill() || !componentType) return;
+            for (auto component : weapon->GetComponentsByClass(componentType))
+            {
+                if (!component || component->IsPendingKill()) continue;
+                auto field = Field(component->GetClass(), L"Priority", CASTCLASS_UFloatProperty);
+                if (!field || field->ElementSize != sizeof(float)) continue;
+                const auto priority = *field->ContainerPtrToValuePtr<float>(component);
+                if (priority != 10.f && priority != 11.f) continue;
+                Settings settings(component);
+                if (settings.data) Profiles::Scope(settings);
+            }
+        }
+
+        static void Restore()
+        {
+            for (const auto& item : saved)
+            {
+                auto distance = Settings(item.component.Get()).FocalDistance();
+                if (distance && *distance == Profiles::SniperFocusDistance) *distance = item.distance;
+            }
+            saved.clear();
+            active = {};
+        }
+    }
+
+    static void UpdateAim(APlayerController* pc)
+    {
+        auto weapon = Aim::TargetedWeapon(pc);
+        if (weapon == Aim::active.Get() && (weapon || Aim::saved.empty())) return;
+        Aim::Restore();
+        if (!weapon) return;
+        Aim::active = weapon;
+        if (Aim::IsSniper(weapon))
+            for (auto& entry : focusComponents) Aim::Extend(entry.component.Get());
+        Aim::Scope();
+    }
+
     static void AerialEdges(bool high)
     {
         if (high == aerial) return;
@@ -150,8 +251,34 @@ namespace PostProcess
         Log::Info(L"KTB Remix: aerial depth of field {}", high);
     }
 
+    // CL-4019403 can apply scalability again after the world is loaded.
+    // Check on the existing view refresh, even when focus has stopped moving.
+    // Only undo overrides we made, and leave the variable's priority intact.
+    static void SyncTranslucency(bool beforeDof, bool enteringFlight = false)
+    {
+        static bool restore = false;
+        auto separate = IConsoleManager::Get().FindConsoleVariable(L"r.SeparateTranslucency");
+        if (!separate) return;
+        const int before = separate->GetInt();
+        if (beforeDof && before == 1)
+        {
+            const bool reapplied = restore;
+            separate->SetWithCurrentPriority(0);
+            restore = separate->GetInt() == 0;
+            Log::Info(L"KTB Remix: composite translucency before depth of field {}, reapplied {}", restore, reapplied);
+        }
+        else if (!beforeDof && restore)
+        {
+            if (before == 0) separate->SetWithCurrentPriority(1);
+            restore = false;
+        }
+        if (enteringFlight)
+            Log::Info(L"KTB Remix: flight r.SeparateTranslucency {} -> {}", before, separate->GetInt());
+    }
+
     static void UpdateView(APlayerController* pc)
     {
+        Aim::allowed = false;
         if (!inAthena || !manager.IsValid()) return;
         auto camera = static_cast<APlayerCameraManager*>(ObjectField(pc, L"PlayerCameraManager"));
         if (!camera) return;
@@ -160,8 +287,13 @@ namespace PostProcess
         const auto z = camera->GetCameraLocation().Z;
         auto quality = IConsoleManager::Get().FindConsoleVariable(L"r.DepthOfFieldQuality");
         const bool enabled = quality && quality->GetInt() > 0;
-        AerialEdges(enabled && z > (aerial ? 22000.f : 25000.f));
+        const bool high = enabled && z > (aerial ? 22000.f : 25000.f);
+        SyncTranslucency(enabled, high && !aerial);
+        AerialEdges(high);
         const float blend = enabled ? std::clamp((z - 22000.f) / 13000.f, 0.f, 1.f) : 0.f;
+        Aim::allowed = enabled && !high && blend == 0.f;
+        if (!Aim::allowed) Aim::Restore();
+        else Aim::Scope(); // Catch a scope component created after ADS began.
         const bool changed = focusBlend != blend;
         if (!changed && !aerial && focusBlend == 0.f) return;
         UObject* outline = nullptr;
@@ -195,31 +327,15 @@ namespace PostProcess
         // 1.11 uses histogram metering. Respect explicitly disabled eye adaptation.
         if (exposure && exposure->GetInt() == 1) exposure->Set(TEXT("2"));
 
-        // In 3.6 the separate translucency pass composites sharp foliage
-        // silhouettes after Gaussian DoF. Composite them before the blur in
-        // Battle Royale. Keep the player's AO and DoF quality settings intact.
-        static bool restore = false;
-        auto separate = IConsoleManager::Get().FindConsoleVariable(L"r.SeparateTranslucency");
-        if (!separate) return;
-        if (athena)
-        {
-            auto quality = IConsoleManager::Get().FindConsoleVariable(L"r.DepthOfFieldQuality");
-            if (quality && quality->GetInt() > 0 && separate->GetInt() == 1)
-            {
-                separate->SetWithCurrentPriority(0);
-                restore = separate->GetInt() == 0;
-                Log::Info(L"KTB Remix: composite translucency before depth of field {}", restore);
-            }
-        }
-        else if (restore)
-        {
-            if (separate->GetInt() == 0) separate->SetWithCurrentPriority(1);
-            restore = false;
-        }
+        // Drawing foliage translucency after Gaussian DoF leaves sharp cutouts.
+        auto quality = IConsoleManager::Get().FindConsoleVariable(L"r.DepthOfFieldQuality");
+        SyncTranslucency(athena && quality && quality->GetInt() > 0);
     }
 
     static void ApplyTimeOfDay(AActor* manager, UClass* componentClass, bool menu)
     {
+        Aim::Restore();
+        Aim::componentType = componentClass;
         focusComponents.clear();
         focusBlend = 0.f;
         auto skipMaterial = Flag(manager->GetClass(), L"bBasePostProcessMaterialDisabledInBROnly");
@@ -288,6 +404,8 @@ namespace PostProcess
         static std::vector<FWeakObjectPtr> volumes;
         if (first)
         {
+            Aim::allowed = false;
+            Aim::Restore();
             manager = {};
             volumes.clear();
             focusComponents.clear();
@@ -322,7 +440,7 @@ namespace PostProcess
             auto object = StaticFindObject(componentClass, nullptr, templates[i]);
             Settings settings(object);
             if (!settings.data) continue;
-            Profiles::Scope(settings, i == 1);
+            Profiles::Scope(settings);
             scopes[i] = object;
             if (settings.complete) Log::Info(L"KTB Remix: scope profile {} applied", i + 1);
         }

@@ -42,7 +42,7 @@ Run `./bot-build/test-crowd` with a host C++ compiler and linker to simulate all
 
 ## Close-range encounters
 
-When bot fights are enabled, a standing enemy with a usable weapon or recent shots can enter target selection regardless of fear. The radius is 10 m within 40 m of a human, tapering to 6 m at 140 m and 2.3 m at 180 m before the final ten bots. A shot within 8 m cues a turn. A rival alongside the bot within 6 m has a wider visibility cone. Both still require line of sight. A bot that just took a hit from a visible player can switch to a rival closer than 65% of the player's distance.
+When bot fights are enabled, a standing enemy with a usable weapon or recent shots can enter target selection regardless of fear. The radius is 10 m within 40 m of a human, tapering to 6 m at 140 m and 2.3 m at 180 m before the final ten competitors. A shot within 8 m cues a turn. A rival alongside the bot within 6 m has a wider visibility cone. Both still require line of sight. A bot that just took a hit from a visible player can switch to a rival closer than 65% of the player's distance. Final-ten human pursuit overrides these bot-fight rules.
 
 Fearful bots try to give ground while aiming, checking for a wall, a drop or a teammate's exclusion zone behind them. This is a movement preference. Storm movement, stairs and weapon availability can take priority.
 
@@ -65,6 +65,10 @@ The match shuffle mixes AI references and jokes into the usual tags. The server 
 The shuffle reserves one slot in five for themed names while available. Run `./bot-build/test-names` with Clang to check the order and uniqueness of name indices.
 
 ## Looting and movement
+
+After four seconds on the ground without a usable weapon, a bot can take a short harvesting detour for one wall. It checks nearby props within 4.6 m, favors useful materials per pickaxe swing and skips anything above 150 health. A single stack must cover the cost of the wall. It gives each prop up to 2.8 seconds and checks for a reachable gun within 6.5 m every 0.4 seconds while harvesting. Danger, healing and storm movement take priority.
+
+An unarmed bot fleeing a threat keeps moving for up to three seconds after losing sight. It favors supported routes away from the last known danger and can spend its own materials on a single wall facing the shooter. If the way out is blocked, a sidestep no longer sends the bot back to where the dodge began.
 
 Bots remember the last five rooms where they found loot for 42 seconds. A room is approximated by distance and floor height. Nearby pickups still count, and a bot looking for its first weapon can revisit a room. Between fights, armed bots scan longer routes and harvest useful props along the way. Caution, ambush preference and fort building change how often they look around and how many materials they try to carry.
 
@@ -102,19 +106,21 @@ At 50 survivors, including humans, armed bots start building on sustained contac
 
 Bots spend real materials, switching stacks between pieces when needed. They gather extra materials between fights. Terrain, the structural grid and nearby builds can limit the finished layout. Run `./bot-build/test-forts` for decision checks. Search server logs for `finished ramp fort` and `finished wide fort` to see successful placements versus queued pieces and the remaining player count.
 
-## Last ten bots
+## Final ten competitors
 
-With one to ten bots alive, landed opponents with a loaded or reloadable gun prioritize pursuit over optional loot and harvesting. They can look for a player within 450 m and approach a randomized spot near the player or a recent construction sound within 95 m. This gives them a search area. They still need sight to aim at a player. Storm movement, revives and emergency healing take priority. Bots on a human team keep following team orders.
+The server counts living players and bots together. At ten or fewer survivors, each landed bot with an enemy human to pursue drops its bot target and focuses exclusively on human opponents. In Solo this starts with you and nine bots. Bots prefer standing players and close the distance even beyond normal hunting range. They use the player’s position for movement and need a clear shot to fire at the player. When no enemy human remains, normal target selection resumes.
+
+A bot checks whether it has made progress toward the player over roughly three seconds. A new path alone does not count. A stalled bot can use an entrance or ramp, try a side route with ground under it or, after repeated stalls, break through an eligible wall. Storm escape and urgent healing can still interrupt the push.
 
 With enough materials for eight pieces, clear space and structural grid support, bots can build a ramp behind two walls, climb to a landing, turn 90 degrees up a second ramp and extend a floor for a firing position. A missing ramp, blocked floor or failed climb cancels the sequence. Older builds without grid queries use the simpler forts.
 
-Run `./bot-build/test-endgame` to check the pursuit, support and placement rules, including both turn directions on all four grid axes. Look for `goes after`, `finished 90 turn`, `abandons 90 turn` and `support hit` in a fresh server log. The placement tests exercise geometry. Actual movement and collisions require a live match.
+In a fresh server log, look for `pursues … in the final ten` when a chase starts out of sight. A bot already engaging a visible player may skip that message. The placement checks in `./bot-build/test-endgame` cover geometry. Confirm pursuit, collisions and recovery in a live match.
 
 ## Breaking cover and supports
 
 After losing sight, an armed bot checks the remembered firing lane before topping up its magazine. In local fights it can fire at hostile player builds within 65 m for up to 5.5 seconds, bounded by sight memory. Hearing a previously seen enemy healing can extend that window to ten seconds from the last sighting. Ordinary map walls and distant duels normally keep the four-second, 45 m limits. Rifles and SMGs can sustain longer bursts against player builds. The shots spend ammo, keep normal spread and have to hit the intended piece. The bot keeps its original reaction timer while shooting the obstruction. A sighting after more than a second triggers a fresh reaction. Doors and friendly builds stay available for interaction and edits.
 
-Against an elevated opponent, bots trace toward the bottom and sides of the build and favor weaker, lower enemy pieces near the last sighting. Each attempt normally lasts up to 2.6 seconds. The last ten opposing bots scan a wider area, favor rifles and SMGs against exposed supports and can commit for 3.6 seconds at a time within 90 m, for up to six seconds after losing sight. A support is an estimate based on visible geometry. The game decides whether the rest falls when a piece breaks. Remote bot duels skip this tactic.
+Against an elevated opponent, bots trace toward the bottom and sides of the build and favor weaker, lower enemy pieces near the last sighting. Each attempt normally lasts up to 2.6 seconds. Opposing bots in the final ten scan a wider area, favor rifles and SMGs against exposed supports and can commit for 3.6 seconds at a time within 90 m, for up to six seconds after losing sight. A support is an estimate based on visible geometry. The game decides whether the rest falls when a piece breaks. Remote bot duels skip this tactic.
 
 Run `./bot-build/test-instinct` and `./bot-build/test-breach` for the decision checks. In a server log, search for `breach hit` and `support hit` to see which pieces took damage. Each bot reports at most one such hit per second.
 
@@ -122,7 +128,7 @@ Run `./bot-build/test-instinct` and `./bot-build/test-breach` for the decision c
 
 A nearby fight keeps normal speed when a human can plausibly see either bot. The server approximates this with a 90 m range, horizontal view direction and a trace to the human’s eye height. Within 12 m the trace alone is enough. Each bot checks at most once every 0.4 seconds and retains visibility for 1.25 seconds. This does not grant bots knowledge of a human target. The server cannot reproduce the exact third-person camera.
 
-Unseen AI opponents are less likely to start fights or investigate a burst, even in the next room. The range filter still uses the nearer participant, with a stable preference per opponent. Self-defense, protecting a revive and continuing an engagement bypass the initiation filter. A human participant, bots on a human team and the last ten bots are exempt from the extra pacing.
+Unseen AI opponents are less likely to start fights or investigate a burst, even in the next room. The range filter still uses the nearer participant, with a stable preference per opponent. Self-defense, protecting a revive and continuing an engagement bypass the initiation filter. A human participant, bots on a human team and bots in the final ten are exempt from the extra pacing.
 
 Cautious armed bots can break contact for 3–6 seconds, using a single wall facing the threat when there is space and material. They continue moving away from its last visible position after breaking sight. Recent damage, low health and distance from the action favor withdrawal. Higher storm aggression favors standing and fighting.
 
@@ -134,4 +140,4 @@ During travel, bots check the next 2.15 m for unsupported drops. A turn along th
 
 Near the live storm edge, bots measure how far they move toward safety over 1.25 seconds. If they gain less than 1.6 m, they check the terrain one building tile ahead. A steep rise can trigger up to two connected stairs using the bot's own materials and the normal building rules. The bot walks up the stairs it placed while navigation updates. If it can't build, it looks for a short step on supported ground that brings it closer to safety. Longer detours remain available farther inside the circle.
 
-The aggression threshold for starting bot fights and investigating gunfire begins at 0.55×. Each completed circle adds 0.15×, up to 1.60× after seven circles. Holding and shrinking count together. With ten or fewer bots alive, the multiplier stays at or above 1.00×. The bot fight setting still controls the base threshold. Weapon damage and aim are unchanged.
+The aggression threshold for starting bot fights and investigating gunfire begins at 0.55×. Each completed circle adds 0.15×, up to 1.60× after seven circles. Holding and shrinking count together. With ten or fewer competitors alive, the multiplier stays at or above 1.00×. The bot fight setting controls the base threshold, but a bot pursuing a human in the final ten ignores bot targets altogether. Weapon damage and aim are unchanged.

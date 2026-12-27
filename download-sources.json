@@ -1,6 +1,13 @@
 {
   "epic": ["download.epicgames.com", "fastly-download.epicgames.com", "epicgames-download1.akamaized.net"],
+  "alternates": {
+    "3532353": [
+      {"label": "The Data Dungeon", "url": "https://archive.thedatadungeon.com/fortnite_2017/builds/2017-07-20_microsoft_windows_cert-cl-3532353/fortnite.7z"},
+      {"label": "Archive US backup", "url": "https://ia801406.us.archive.org/6/items/ot-0.6.5-1/Fortnite%20%281%29.7z"}
+    ]
+  },
   "archives": {
+    "fortnite-cert-cl-3532353-1.-7z": ["dn711206.ca.archive.org/0", "ia600608.us.archive.org/13", "ia800608.us.archive.org/13"],
     "fn-v0-archive": ["dn720900.ca.archive.org/0", "ia600605.us.archive.org/17", "ia800605.us.archive.org/17"],
     "fn-v1-archive": ["dn711509.ca.archive.org/0", "ia600907.us.archive.org/30", "ia800907.us.archive.org/30"],
     "fn-v2-archive": ["dn710108.ca.archive.org/0", "ia600802.us.archive.org/2"],

@@ -33,8 +33,8 @@ async function open(t,blank=false){
     if(op==='launch')return 'Opened'
     return true
    }}
- },{blank,list:[...releases.values()].map(({s,id,v,localOnly,size,format,expanded})=>
-  ({s,id,v,localOnly,size,format,expanded,runtime:runtime(id)}))})
+ },{blank,list:[...releases.values()].map(({s,id,v,localOnly,size,format,expanded,preBR})=>
+  ({s,id,v,localOnly,size,format,expanded,preBR,runtime:runtime(id)}))})
  await page.goto(url)
  await page.waitForFunction(()=>!!window.giveArt)
  return page
@@ -114,8 +114,9 @@ test('A fresh library offers downloads for all 45 seasons, including the latest 
 test('Preseason opens an actual 1.7.2 transfer with no local import step',{skip},async t=>{
  const page=await open(t)
  const tile=page.locator('[data-season="0"]')
- assert.match(await tile.textContent(),/Season 0Preseason1 build · v1\.7\.2/)
+ assert.match(await tile.textContent(),/Season 0Preseason3 builds · v1\.1–v1\.7\.2/)
  await tile.locator('[data-act="season-0"]').click()
+ assert.equal(await page.locator('dialog').getByText('Save the World · Pre-Battle Royale',{exact:true}).count(),2)
  await page.locator('[data-act="version-3700114"]').click()
  assert.match(await page.locator('dialog').textContent(),/Season 0 · CL 3700114/)
  await page.evaluate(()=>{window.ktb.transfer=async(op,id)=>{window.invoked.push([op,id]);return {accepted:true}}})

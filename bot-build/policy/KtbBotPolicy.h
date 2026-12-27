@@ -31,6 +31,15 @@ static float EdgeTurn(float Side, Supported Safe)
     return Safe(180.f) ? 180.f : 0.f;
 }
 
+// Only shorten recovery on the level where this bot touched down. A floor below the first hole is off limits.
+static constexpr bool NearTouchdown(float Age, float Distance, float HeightChange)
+{
+    return Age >= 2.f && Age <= 45.f && Distance <= 1800.f && HeightChange >= -145.f && HeightChange <= 145.f;
+}
+static constexpr bool SafeRoofLanding(float Drop, float NormalZ, float AboveGoal)
+{
+    return Drop >= 250.f && Drop <= 768.f && NormalZ >= .72f && AboveGoal >= -300.f;
+}
 static constexpr bool CanClearObstacle(bool Structural, bool SolidWall, bool Door, bool Storm)
 {
     return !Door && (!Structural || (Storm && SolidWall));
@@ -342,6 +351,13 @@ static constexpr int FortSize(int Available, float Distance, bool Wide)
 {
     if (Available < 3 || Distance < 850.f || Distance > 6800.f) return 0;
     return Wide && Available >= 6 && Distance >= 1600.f ? 6 : Available >= 4 ? 4 : 3;
+}
+// Early cover is a single commitment per contact. Leave the full fort plan in charge once affordable.
+static constexpr int OpeningCoverPieces(int Budget, bool Forts, float Range, float Contact, float SinceBuilt, bool Ambush)
+{
+    if (Budget < 1 || (Forts && Budget >= 3) || Range <= 650.f || Range > 5500.f ||
+        Contact < (Ambush ? .9f : .45f) || SinceBuilt <= Contact || SinceBuilt < 4.f) return 0;
+    return Budget >= 2 ? 2 : 1;
 }
 static constexpr bool PrepareFort(float Range, float Contact, float SinceBuilt, bool Retreat, bool Busy)
 {

@@ -9,6 +9,11 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
+#include "Items/FortItemDefinition.h"
+#include "Pawns/FortPawn.h"
+#include "Templates/Casts.h"
+#include "Weapons/FortWeapon.h"
+#include "WeaponBloomPolicy.inl"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetTextLibrary.h"
 #include "Log.h"
@@ -26,8 +31,11 @@
 #include "TimerManager.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/UnrealType.h"
+#include "UObject/ObjectKey.h"
 #include "UObject/WeakObjectPtr.h"
 #include <algorithm>
+#include <deque>
+#include <unordered_map>
 #include <vector>
 #include <string_view>
 
@@ -80,8 +88,11 @@ namespace KtbRemix
     #include "PostProcess.inl"
     #include "GroundLoot.inl"
     #include "RunByDefault.inl"
+    #include "WeaponBloom.inl"
     #include "RequeueLayout.inl"
     #include "RequeueBar.inl"
+
+    static TWeakObjectPtr<APlayerController> lastController;
 
     static void Refresh()
     {
@@ -89,7 +100,6 @@ namespace KtbRemix
         if (!world) return;
         static TWeakObjectPtr<UWorld> lastWorld;
         static TWeakObjectPtr<UDataTable> actions;
-        static TWeakObjectPtr<APlayerController> lastController;
         static bool defaults = false;
         static int frames = 0;
         static bool frontend = false;
@@ -159,6 +169,8 @@ namespace KtbRemix
         static FTimerHandle input;
         FTimerManager::Fallback().SetTimer(input, FTimerDelegate::CreateLambda([] {
             RunByDefault::Tick();
+            WeaponBloom::Tick(lastController.Get());
+            PostProcess::UpdateAim(lastController.Get());
             RequeueBar::Tick();
             GroundLoot::Tick();
         }), .001f, true);

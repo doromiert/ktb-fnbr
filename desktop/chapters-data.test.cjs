@@ -24,14 +24,22 @@ test('Every chapter card has a unique banner in season order and an allowed imag
  }
 })
 
-test('Season zero has a Core-compatible pre-1.8 Battle Royale download',()=>{
+test('Season zero separates the two Save the World builds from the first available Battle Royale download',()=>{
+ const entries=catalog.filter(b=>b.s===0)
+ assert.deepEqual(entries.map(b=>[b.v,b.id,!!b.preBR]),[
+  ['1.1','3532353',true],['1.2','3541083',true],['1.7.2','3700114',false]
+ ])
+ for(const b of entries){
+  assert.equal(require('./runtimes.cjs').runtime(b.id),'classic')
+  assert.ok(b.expanded>b.size&&b.size>0)
+  assert.match(b.sha1,/^[a-f0-9]{40}$/)
+ }
  const item=catalog.find(b=>b.id==='3700114')
  assert.equal(item.s,0)
  assert.equal(item.v,'1.7.2')
  assert.equal(item.expanded,17296082456)
  assert.equal(item.size,6018406414)
  assert.match(item.url,/fn-v0-archive\/builds\/1\.7\.2-Cert-CL-3700114\.7z$/)
- assert.equal(require('./runtimes.cjs').runtime(item.id),'classic')
  assert.equal(ktbChapters[0].seasons[0].label,'Season 0')
 })
 

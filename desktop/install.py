@@ -68,6 +68,7 @@ def transfer(root, key, action, output, job, proc=Path('/proc')):
             missing = [exe for exe in ('curl','bwrap','7zz') if not shutil.which(exe)]
             if missing:
                 raise RuntimeError('Install the missing download tools: ' + ', '.join(missing))
+        initial = manager.saved(archive) if action == 'download' else 0
         thread = threading.Thread(target=manager.run, args=(key,action,job))
         thread.start()
         while thread.is_alive():
@@ -79,7 +80,7 @@ def transfer(root, key, action, output, job, proc=Path('/proc')):
                     done = manager.saved(archive)
                 else:
                     done = manager.size(archive)
-                output({'phase': phase, 'bytes': done, 'total': job.get('total'), 'connections': job.get('connections',0), 'source': job.get('source'),
+                output({'phase': phase, 'bytes': done, 'initialBytes': initial, 'total': job.get('total'), 'connections': job.get('connections',0), 'source': job.get('source'),
                         'percent': job.get('percent') if phase == 'Extracting' else None})
             thread.join(0.35)
         if job.get('error'):
@@ -102,8 +103,12 @@ if __name__ == '__main__':
             raise ValueError('Use a positive whole number of connections.')
         root = Path(base).resolve()
         transfer(root, key, action, emit, job)
-        installed = manager.valid(manager.paths(key)[0])
-        emit(dict(complete=True, paused=bool(job['stop'] and not installed), installed=installed))
+        dest, archive, _ = manager.paths(key)
+        installed = manager.valid(dest)
+        result = dict(complete=True, paused=bool(job['stop'] and not installed), installed=installed)
+        if action == 'download' and result['paused']:
+            result['savedBytes'] = manager.saved(archive)
+        emit(result)
     except Exception as error:
         emit(dict(error=str(error)))
         sys.exit(1)

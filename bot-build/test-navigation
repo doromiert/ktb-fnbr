@@ -17,6 +17,14 @@ echo '#include "policy/KtbBotPolicy.h"'
 echo 'using namespace KtbBotPolicy;'
 sed -n '/^struct FRouteTrouble$/,/^};/p; /^struct FDoorRoute$/,/^};/p' "$f"
 cat <<'CPP'
+static_assert(NearTouchdown(3,240,40) && NearTouchdown(45,1800,-145));
+static_assert(!NearTouchdown(1,0,0) && !NearTouchdown(46,0,0));
+static_assert(!NearTouchdown(4,1801,0) && !NearTouchdown(4,0,-384));
+static_assert(SafeRoofLanding(384,1,-90) && SafeRoofLanding(768,.8f,384));
+static_assert(!SafeRoofLanding(160,1,0));    // no standing room
+static_assert(!SafeRoofLanding(384,.5f,0));  // a steep face
+static_assert(!SafeRoofLanding(384,1,-301)); // too far below the goal
+static_assert(!SafeRoofLanding(769,1,0) && !SafeRoofLanding(6000,1,0));
 static_assert(!WalkArrived(0,384,100));
 static_assert(!WalkArrived(5,-290,350));
 static_assert(WalkArrived(40,-110,50));

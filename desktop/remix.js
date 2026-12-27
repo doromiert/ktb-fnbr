@@ -3,16 +3,22 @@ const remixBuildId='4019403'
 function remixCard(){
  const b=builds.find(b=>b.id===remixBuildId)
  if(!b)return ''
+ const spread='25% less bullet spread except shotguns, snipers, SMGs, the LMG and minigun.'
+ const description='KTB Remix, Season 3 v'+b.v+'. Season 2 post-processing. Rarity glow and particles. '+spread+' Run by Default. Requeue after elimination.'
  const [style,label]=remixButton()
+ const candidate=typeof downloadItem==='function'?downloadItem(b.id):null
+ const transfer=candidate&&['active','queued','paused','failed','pausing'].includes(candidate.status)?candidate:null
+ const transferActive=job?.key===b.id&&job.op==='download'||['active','pausing'].includes(transfer?.status)
  let action
- if(job?.key===b.id&&job.op==='download')action=act('pause-'+b.id,'<span></span><small></small>','play transfer-button')
+ if(job?.key===b.id&&job.op==='download')action=act('remix-installs','Manage','blue')+act('pause-'+b.id,'<span></span><small></small>','play transfer-button')
+ else if(transfer&&!b.installed)action=act('remix-installs','Manage','blue')+act('downloads',({paused:'Paused',failed:'Needs attention',active:'View download',pausing:'Pausing'})[transfer.status]||'Queued','play')
  else if(!b.installed)action=act('version-'+b.id,icon('download')+(b.partial?' RESUME':' DOWNLOAD'),'play')
  else action=act('remix-manage','Manage','blue')+(managementOnly?act('reveal-'+b.id,'FINDER','play'):
   '<button class="'+style+'" data-remix-play data-act="remix-play">'+label+'</button>')
- return '<article class="tile remix-card" tabindex="0" aria-label="KTB Remix, Season 3 v'+esc(b.v)+'" style="--season-hue:273">'+
+ return '<article class="tile remix-card'+(transferActive?' transfer-active':'')+'" tabindex="0" aria-label="'+esc(description)+(transferActive?' Download active.':'')+'" title="'+esc(spread)+'" style="--season-hue:273">'+
   '<img data-art-season="3" alt="" referrerpolicy="no-referrer" src="'+esc(art(3))+'">'+
   '<div class="text"><div class="remix-title"><h3>Season 3</h3><span>v'+esc(b.v)+'</span></div>'+
-  '<ul class="remix-features"><li>Season 2 post-processing</li><li>Rarity glow and particles</li><li>Run by Default</li><li>Requeue after elimination</li></ul></div>'+
+  '<ul class="remix-features"><li>Season 2 post-processing</li><li>Rarity glow &amp; particles</li><li title="'+esc(spread)+'">25% less bullet spread</li><li>Run by Default</li><li>Requeue after elimination</li></ul></div>'+
   '<div class="actions">'+action+'</div></article>'
 }
 function remixRunning(){

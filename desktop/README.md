@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.12
+# KTB desktop · beta-1.13
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -10,8 +10,8 @@ On Windows, drag the KTB header to move the window or double-click it to maximiz
 
 Every season from **Season 0** through **Fortnite Infinite** has a download in the install manager. Choose **Download**, pick a version and confirm the transfer. Importing an existing folder is optional. Some older hotfixes have no complete public source and appear only in the optional folder picker.
 
-* **Season 0** offers [v1.7.2, CL-3700114](https://archive.org/details/fn-v0-archive), the Windows preseason client from before [the v1.8 storm wall update](https://www.fortnite.com/news/fortnitemares-update-1-8-patch-notes). It registers through the same Core path as other Chapter 1 builds.
-* **Season 3 Remix** uses v3.6 (CL-4019403) and its own client settings. Launch it from **KTB Remix**. The regular Season 3 card still launches stock play.
+* **Season 0** includes [v1.1, CL-3532353](https://archive.org/details/fortnite-cert-cl-3532353-1.-7z) and [v1.2, CL-3541083](https://archive.org/details/fn-v0-archive) for Save the World. Core uses the community name v1.1 for the unnumbered Cert build. With local hosting set to Battle Royale only, KTB starts one Save the World server for either of these sessions. For Battle Royale, choose [v1.7.2, CL-3700114](https://archive.org/details/fn-v0-archive), from before [the v1.8 storm wall update](https://www.fortnite.com/news/fortnitemares-update-1-8-patch-notes).
+* **Season 3 Remix** uses v3.6 (CL-4019403) and its own client settings. Players and KTB bots get 25% less bullet spread. Shotguns, snipers, SMGs, the LMG and the minigun keep their original spread. With depth of field enabled, aiming a sniper or Hunting Rifle moves the start of distant blur from 150 m to 500 m. Releasing aim restores normal focus. Launch it from **KTB Remix**. The regular Season 3 card still launches stock play.
 * **Chapter 2 with KTB bots** supports 26 specific builds from 11.00 through 14.00. Download the build, then select **Set up → Install runtime** on Windows or Linux. KTB verifies the chapter bundle and installs it under `runtimes/core-chapters` in the KTB root. This leaves Chapter 1 and its settings in place. If setup reports a pre-existing, incomplete bundle, close the chapter session and move that directory aside before retrying.
 * **Radarnite** covers other known changelists from 11.x through 19.x. Select **Set up → Install runtime** to download and verify [Radarnite 3.0.13](https://github.com/Radarnite/radarnite-launcher/releases/tag/v3.0.13). KTB keeps the portable runtime in `runtimes/radarnite`. Pressing Play links only the selected build into its library, without copying game files. KTB can also detect an existing default installation pointing to a folder of `CL-<number>` directories. Radarnite supplies its own bots. Match support for 16.x through 19.x is experimental. Keep Bots AI off for 17.50.
 * **Install only** means the build has no bundled match host. Use **Download** to install it. To reuse an existing copy, choose **Add local build** and select a folder containing both `Engine` and `FortniteGame`. Removing a local reference keeps the original files.
@@ -37,6 +37,10 @@ node packaging/check-radarnite.cjs verify "$NEW_DIRECTORY/scan.log"
 ## Playing a match
 
 On Windows, download a build and press **Play**. On Linux, run the initial Core setup and register your builds first. KTB uses the selected build, account and hosting settings. The local Battle Royale slot starts before Save the World. On a backend that lists sessions, the launcher waits for the slot to register before opening the client. A stalled first boot gets one early retry after 60 seconds with Core’s default timeout. A remote connection or disabled hosting skips this wait. The footer shows startup progress.
+
+In local matches with advanced KTB bots, a bot still looking for a gun four seconds after landing can harvest nearby furniture or other easy targets for a defensive wall. A reachable weapon takes priority. If cornered without a gun, the bot tries to break sight, put a wall between itself and the shooter and keep moving around the corner.
+
+The final push starts at **10 competitors left**, including you. Enemy bots stop fighting each other and rush human players. They try a different route if they get stuck and still need a clear shot to fire.
 
 **Stop** appears on the active season when the beta session host is running. It closes the local client after confirmation. The card shows **Closing** while the game exits and **Hosting** if the server still lists players. Other builds show **Wait** until the host exits. Sessions started with an older host need to be relaunched once before the card can control them.
 
@@ -65,11 +69,15 @@ If the game closes mid-match, **Logs → Last client exit** shows the build, exi
 
 ### Install Manager
 
+Select **Download** on another version to add it to **Downloads**. One installer runs at a time. Use the arrows to reorder the queue or **Next** to put a version first. **Download now** saves the active transfer's progress, starts your selection and puts the interrupted version next. If installation has reached a step that cannot be paused, the selection starts when that step finishes.
+
+The graph shows up to 90 seconds of transfer activity. Network speed counts newly received game data. Disk activity covers the reads and writes reported by the installer, including verification. Some steps, such as scanning, do not report byte counts. After restarting KTB, pending downloads appear paused until you resume them.
+
 Select **Download** or **Resume** on a version to see its sources. **Auto** tests up to 512 KiB per mirror, starts with the fastest response and tries other hosts on request failure. The comparison includes connection setup and ends after six seconds. Speeds are estimates. Disable **Settings → Downloads → Test mirror speeds on open** to run comparisons only when you choose **Test speeds**.
 
 Choose a specific host to keep game data on that mirror. KTB remembers the choice for that changelist and skips automatic speed tests on subsequent opens. Pause and resume to change hosts while keeping saved progress. The metadata and antivirus updates have separate sources. A mirror change always keeps the selected game version.
 
-* **Archive builds** offer regional [Internet Archive](https://archive.org/developers/md-read.html) hosts. For 75 matching builds, including Season 3 v3.6, you can also choose [Reboot](https://builds.rebootfn.org/versions.json). Some ZIPs contain the original 7z as a stored member. KTB requests that member directly and verifies the assembled archive against the same catalog hash.
+* **Archive builds** offer regional [Internet Archive](https://archive.org/developers/md-read.html) hosts. The v1.1 Cert build also has a [Data Dungeon mirror](https://archive.thedatadungeon.com/fortnite_2017/builds/2017-07-20_microsoft_windows_cert-cl-3532353/). For 75 matching builds, including Season 3 v3.6, you can also choose [Reboot](https://builds.rebootfn.org/versions.json). Some ZIPs contain the original 7z as a stored member. KTB requests that member directly and verifies the assembled archive against the same catalog hash.
 * **BuildPatch downloads** offer Epic, Fastly and Akamai routes. All three rely on Epic keeping the underlying chunks available. The file list can come from GitHub or jsDelivr at the same pinned revision.
 
 **Malware checks** run on staged game files and downloaded chapter runtimes before KTB makes them available. A detection, scanner error or interrupted scan stops installation. Resume to retry after resolving an error. For a detection, clear the saved download and review the source before retrying. These checks cover new installs. They do not rescan existing or manually linked folders.
@@ -96,7 +104,11 @@ On **Seasons**, choose **Open installs folder** to see all KTB-managed builds. O
 
 On Windows, KTB enables sparse files before parallel writes so gaps do not need to be filled with zeros. If the drive or account does not support this, KTB uses one connection for that transfer. Explorer’s **Size** can still jump ahead of **Size on disk**. Check the footer for received bytes and the Install Manager for saved progress. Windows and macOS save the list of missing ranges about every 10 seconds during writes and on pause.
 
-Click the footer progress to pause a download. Wait for **Resume** before closing KTB. If an earlier version crashed and left a lock, first check Task Manager to make sure all KTB processes have exited. Remove only `native.lock` from the download folder. Keep the `.7z` and `.ranges` files together and choose **Resume**. Resume or clear partial files in the season’s Install Manager. Desktop downloads use `$KTB_HOME/cache/desktop`, separate from web downloads. Keep only one manager active for the same build. On Windows and Linux, after extraction, KTB registers the managed build in the existing Core settings. Reinstalling a known build preserves its launch options. If Core is missing or another folder is already assigned, the game files stay installed. Open the footer to retry registration or review the saved path in Manage. Deleting a build removes the entire managed folder, preserving Core settings and player accounts. Close that game and its servers before deleting. Unmanaged folders stay untouched.
+Click the footer progress to open **Downloads**. **Pause** saves the active version and lets the next one start. **Cancel** removes the job and keeps any saved data. Use the season’s Install Manager to clear partial files or choose a different source. **Pause and exit** saves pending jobs for your next launch.
+
+If an earlier version crashed and left a lock, first check Task Manager to make sure all KTB processes have exited. Remove only `native.lock` from the download folder. Keep the `.7z` and `.ranges` files together and choose **Resume**. Desktop downloads use `$KTB_HOME/cache/desktop`, separate from web downloads. Keep only one manager active for the same build.
+
+On Windows and Linux, KTB registers the managed build in Core after extraction. Reinstalling a known build preserves its launch options. If Core is missing or another folder is already assigned, the game files stay installed. Open **Downloads → Needs attention** to retry registration or review the saved path in Manage. Deleting a build removes the entire managed folder, preserving Core settings and player accounts. Close that game and its servers before deleting. Unmanaged folders stay untouched.
 
 Use Match controls to read and update bot count, skill, aggression, team fill, health, shields and quest credit on the running local backend. Keep the default of 100 for a regular match. For an experimental larger match, set Bot limit to 101–300 and save before warmup. This sets the total number of humans and bots on the patched local KTB server. Solo, Duos and Squads keep their original team sizes. Lower per-mode overrides still apply. Return to 100 to clear the local override. See [large matches](../patches/README.md#experimental-large-matches). Servers can select the local backend or save a friend's `host:port` for the next launch. This does not open ports, configure a relay or change firewall rules. On Linux, Settings saves Gamescope graphics options for the next launch.
 
@@ -125,11 +137,15 @@ Select **KTB Remix → Season 3 v3.6**. Download installs the required build if 
 
 Run by Default follows your existing sprint binding. Hold it to walk and release it to run. With Toggle Sprint enabled, press it once to walk and again to run. Your keys and game settings stay unchanged.
 
-Remix uses the ground-loot outline colors and sweep brightness recorded in Season 2 v1.11 (CL-3807424). Newly dropped weapons and consumables get their colors as they appear, including during inventory swaps. The grid keeps its color while the item flies into the backpack. Inventory swatches and item rarity stay unchanged.
+Remix uses the ground-loot outline colors and sweep brightness recorded in Season 2 v1.11 (CL-3807424). Weapons and consumables get their colors as their rarity and materials load, even beyond 32 m or during inventory swaps. The grid keeps its color while the item flies into the backpack. Inventory swatches and item rarity stay unchanged.
 
 For the nearest 24 weapon and consumable pickups within 32 m, Remix draws the native long-distance flare at half brightness behind the grid. The flare faces the camera and fades smoothly to zero at its outer edge. It stays at the item's depth so the player and nearby walls can block it. The item keeps its normal spin, and the original grid still fades to the distant flare between 68 and 80 m.
 
-On the bus and during the high part of a dive, the camera brings the far blur closer and suppresses the extra outline pass. The normal ground settings return as you descend.
+On the bus and during the high part of a dive, the camera brings the far blur closer and suppresses the extra outline pass. While depth of field is enabled, Remix checks that translucent surfaces still render before the blur after graphics settings reload. The normal ground focus returns as you descend.
+
+Both scope layers inherit the world's depth of field so nearby objects stay sharp. The bolt-action, semi-auto sniper and Hunting Rifle push distant blur out to 500 m while aiming. The scoped assault rifle and crossbow keep the usual 150 m ground focus. Scope reticles and night vision retain their own materials.
+
+With Core's local DLL provider, you can put a matching Remix server at `Remix/Core.dll` inside the configured DLL folder. The host uses it only for Season 3 Remix. Otherwise it uses the usual `Core.dll`. Restart the game and its host together for changes to bullet spread to take effect.
 
 At the Tilted Towers underpass, the upper road slab casts a black rectangle onto itself. Remix excludes that one instance from distance-field lighting. Normal shadows and the lower road stay unchanged.
 
@@ -153,7 +169,7 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.11 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.11/KTB-0.1.0-beta.1.11-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
+The [beta-1.13 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.13/KTB-0.1.0-beta.1.13-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
 
 From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. The package accepts only `KtbHost.exe`, `LICENSE` and the optional Remix client and notices from that directory.
 

@@ -60,7 +60,7 @@ def stage(work, source):
         shutil.copyfile(path, client / path.name)
     for name in ("KtbRemix.inl", "GroundLoot.inl", "PostProcess.inl", "Profiles.inl",
                  "RunByDefault.inl", "SprintIntent.inl", "RequeueLayout.inl", "RequeueBar.inl",
-                 "Client.vcxproj"):
+                 "WeaponBloomPolicy.inl", "WeaponBloom.inl", "Client.vcxproj"):
         if not (client / name).is_file():
             raise ValueError(f"Missing client source: {name}")
     boot = client / "Boot.cpp"

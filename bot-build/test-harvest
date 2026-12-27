@@ -32,7 +32,7 @@ using ABuildingSMActor = UObject;
 using ABuildingWall = UObject;
 template<class T> T* Cast(UObject* p) { return p && p->IsA(&Wall) ? p : nullptr; }
 CPP
-sed -n '/^static bool IsStairPiece(/,/^}/p; /^static bool IsRoofPiece(/,/^}/p; /^static bool IsStructuralPiece(/,/^}/p' "$f"
+sed -n '/^static bool IsStairPiece(/,/^}/p; /^static bool IsRoofPiece(/,/^}/p; /^static bool IsFloorPiece(/,/^}/p; /^static bool IsStructuralPiece(/,/^}/p' "$f"
 cat <<'CPP'
 int main(int argc, char**)
 {
@@ -43,6 +43,7 @@ int main(int argc, char**)
     if (IsStructuralPiece(&floor) == Missing || IsStructuralPiece(&roof) == Missing) return 3;
     if (IsStructuralPiece(&stairs) == Missing || IsStairPiece(&stairs) == Missing) return 4;
     if (IsRoofPiece(&roof) == Missing || IsRoofPiece(&floor) || IsRoofPiece(&wall) || IsRoofPiece(nullptr)) return 6;
+    if (IsFloorPiece(&floor) == Missing || IsFloorPiece(&roof) || IsFloorPiece(&stairs) || IsFloorPiece(nullptr)) return 7;
     if (IsStairPiece(&floor) || IsStairPiece(&roof) || IsStairPiece(&prop)) return 5;
 }
 CPP

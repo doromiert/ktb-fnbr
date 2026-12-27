@@ -5,6 +5,7 @@ const {Worker}=require('node:worker_threads')
 const {createInterface}=require('node:readline')
 const catalog=require('../catalog.json')
 const {routes,testSources}=require('./download-sources.cjs')
+const {downloadQueue}=require('./download-queue.cjs')
 
 async function inspect(root,b,platform=process.platform){
  const dir=p.join(root,'builds','CL-'+b.id)
@@ -61,10 +62,21 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    const args=['-I','-B',p.join(__dirname,'install.py'),root,key,op,String(connections)]
    if(op==='download'&&(choice!=='auto'||fastest))args.push(choice,fastest||'')
    const child=create('python3',args,{env,stdio:['ignore','pipe','pipe']})
-   active={key,op,pause:()=>child.kill('SIGTERM')}
+   // SIGTERM is safe only once install.py has installed its handler.
+   // Defer a priority switch received while Python is still importing.
+   let ready=false,pending=false
+   active={key,op,pause:()=>{
+    if(!ready)pending=true
+    else if(!result)child.kill('SIGTERM')
+   }}
    child.stderr.on('data',data=>{stderr=(stderr+data).slice(-200)})
    createInterface({input:child.stdout}).on('line',line=>{
-    try{receive(JSON.parse(line))}catch{result={error:'Invalid worker response.'}}
+    try{
+     const message=JSON.parse(line)
+     ready=true
+     if(pending&&!message.complete&&!message.error){pending=false;active.pause()}
+     receive(message)
+    }catch{result={error:'Invalid worker response.'}}
    })
    child.once('error',()=>{result={error:'Could not start Python 3.'}})
    child.once('close',finish)
@@ -83,8 +95,11 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    worker.once('exit',code=>finish(result?.complete?0:code))
   }else throw Error('Unsupported operating system.')
   async function finish(code){
-   const state=await inspect(root,b,platform)
-   const error=result?.error||(!result?.complete||code!==0?(stderr.trim()||'Transfer interrupted. Resume to retry.'):null)
+   // A drive can disappear between worker exit and the final library scan.
+   // Always release the queue slot and report the failure to the renderer.
+   let state={},error=result?.error||(!result?.complete||code!==0?(stderr.trim()||'Transfer interrupted. Resume to retry.'):null)
+   try{state=await inspect(root,b,platform)}
+   catch(e){error ||= e.message||'Could not inspect the completed transfer.'}
    let registrationError=null
    if(platform!=='darwin'&&op==='download'&&!error&&!result.paused&&state.installed&&state.managed&&require('./runtimes.cjs').usesCore(key)){
     active.registering=true
@@ -103,45 +118,56 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
 }
 
 function attach(win,root){
- const {ipcMain,dialog}=require('electron')
- let closing=false
- const jobs=transfers(root,message=>{
-  if(!win.isDestroyed())win.webContents.send('transfer-progress',message)
-  if(closing&&message.finished&&!win.isDestroyed())win.close()
+ const {ipcMain,dialog,app}=require('electron')
+ const profile=require('node:crypto').createHash('sha256').update(p.resolve(root)).digest('hex').slice(0,20)
+ const emit=(channel,value)=>{
+  if(!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send(channel,value)
+ }
+ const jobs=downloadQueue({
+  file:p.join(app.getPath('userData'),'downloads-'+profile+'.json'),
+  createWorker:send=>transfers(root,send),
+  checkScanner:()=>require('./malware.cjs').findScanner(),
+  inspect:key=>inspect(root,catalog.find(row=>row.id===key)),
+  send:message=>emit('transfer-progress',message),
+  publish:state=>emit('download-queue-changed',state)
  })
  let probe
- ipcMain.handle('test-download-sources',async(event,key)=>{
-  if(event.senderFrame!==win.webContents.mainFrame)throw Error('Unauthorized frame')
+ function handle(name,fn){
+  ipcMain.handle(name,async(event,...args)=>{
+   if(event.senderFrame!==win.webContents.mainFrame)throw Error('Unauthorized frame')
+   try{return await fn(...args)}
+   catch(err){return {error:err.message}}
+  })
+ }
+ handle('test-download-sources',async key=>{
   probe?.abort()
   const b=catalog.find(row=>row.id===key)
-  if(!b||jobs.busy())return []
+  if(!b)return []
   const current=probe=new AbortController()
   try{return await testSources(b,current.signal)}
   catch{return []}
   finally{if(probe===current)probe=null}
  })
  win.once('closed',()=>probe?.abort())
- ipcMain.handle('transfer',async(event,op,key,connections,choice,fastest)=>{
-  if(event.senderFrame!==win.webContents.mainFrame)throw Error('Unauthorized frame')
-  probe?.abort()
-  try{
-   if(op==='download')await require('./malware.cjs').findScanner()
-   jobs.action(op,key,connections,choice,fastest)
-   return {accepted:true}
-  }
-  catch(err){return {error:err.message}}
+ handle('transfer',(...args)=>{
+  if(args[0]==='download')probe?.abort()
+  return jobs.action(...args)
  })
+ handle('download-queue',jobs.snapshot)
+ handle('download-queue-action',jobs.control)
+ let closing=false,flushed=false
  win.on('close',async event=>{
-  if(!jobs.busy())return
+  if(flushed)return
   event.preventDefault()
   if(closing)return
-  if(!jobs.canPause()){closing=true;return}
-  const choice=await dialog.showMessageBox(win,{message:'Pause download and exit?',detail:'The partial download will be available when KTB reopens.',buttons:['Keep downloading','Pause and exit'],defaultId:0,cancelId:0})
-  if(choice.response===1){
-   closing=true
-   if(jobs.busy())jobs.pause()
-   else win.close()
+  closing=true
+  if(jobs.canPause()){
+   const choice=await dialog.showMessageBox(win,{message:'Pause downloads and exit?',detail:'Saved progress and waiting downloads will be available to resume when KTB reopens.',buttons:['Keep downloading','Pause and exit'],defaultId:0,cancelId:0})
+   if(choice.response!==1){closing=false;return}
   }
+  await jobs.shutdown()
+  flushed=true
+  if(!win.isDestroyed())win.close()
  })
  return jobs
 }

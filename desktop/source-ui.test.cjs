@@ -84,7 +84,7 @@ test('Starting with Auto waits for the fastest route, shows source changes and p
  assert.match(await page.locator('#transfer').textContent(),/Testing download sources/)
  await finish(page)
  await page.waitForFunction(()=>window.requests.length)
- const fastest=options(catalog[0])[1].id
+ const fastest=options(catalog.find(b=>b.id===id))[1].id
  assert.deepEqual(await page.evaluate(()=>window.requests[0]),['download',id,8,'auto',fastest])
  await page.evaluate(id=>window.progress({op:'download',key:id,phase:'Downloading',bytes:12,source:'one.test'}),id)
  await click(page,'transfer')

@@ -329,7 +329,8 @@ test('Remix downloads the exact build and launches it distinctly from stock Seas
  assert.equal(await remix.locator('[data-act="remix-play"]').textContent(),'PLAY')
  assert.deepEqual(await remix.locator('.actions button').allTextContents(),['Manage','PLAY'])
  assert.deepEqual(await remix.locator('.remix-features li').allTextContents(),
-  ['Season 2 post-processing','Rarity glow and particles','Run by Default','Requeue after elimination'])
+  ['Season 2 post-processing','Rarity glow & particles','25% less bullet spread','Run by Default','Requeue after elimination'])
+ assert.match(await remix.locator('.remix-features li[title]').getAttribute('title'),/shotguns, snipers, SMGs, the LMG and minigun/)
  assert.equal(await remix.locator('.remix-title span').textContent(),'v3.6')
  for(const width of [760,1024,1280,1920,3840]){
   await page.setViewportSize({width,height:900})

@@ -2,13 +2,13 @@
 
 Play Season 3 Remix and classic private matches with friends or bots. KTB manages builds, local hosting, graphics and match controls. **Friends need the same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Download beta 1.11 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.11)** · [Launcher setup and controls](desktop/README.md)
+**[Download beta 1.13 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.13)** · [Launcher setup and controls](desktop/README.md)
 
 Windows sets up Core automatically and includes the patched Chapter 1 server. Linux needs initial Core setup. The macOS apps support management only. For later seasons, see [chapter support](desktop/README.md#chapter-support).
 
-This independent project has no affiliation with Epic Games. The development launcher offers downloads for every listed season, including Season 0 v1.7.2. You can also reuse an existing installation. No Fortnite game files, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
+This independent project has no affiliation with Epic Games. KTB offers downloads for every listed season. Season 0 includes two Save the World builds (v1.1 and v1.2) and Battle Royale v1.7.2. You can also reuse an existing installation. No Fortnite game files, account database, voice models or credentials are bundled. Use a separate private-server account and a unique password. Keep this setup separate from your regular game installation.
 
-The development launcher lets you [choose a download source](desktop/README.md#install-manager) for each build. Auto compares speeds and retries other mirrors. KTB verifies new downloads and requires a local antivirus scan before installation. Windows uses Microsoft Defender. Linux and macOS use ClamAV, included with the Nix package.
+Queue versions in **Downloads**, reorder them, and [choose a download source](desktop/README.md#install-manager) for each build. Auto compares speeds and retries other mirrors. KTB verifies new downloads and requires a local antivirus scan before installation. Windows uses Microsoft Defender. Linux and macOS use ClamAV, included with the Nix package.
 
 | Goal | Start here |
 | --- | --- |

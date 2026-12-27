@@ -1,4 +1,4 @@
-let job=null, samples=[],sourceTest=null
+let job=null, samples=[],sourceTest=null,sourceRequestTest=null
 const downloadStatus=document.getElementById('transfer')
 function downloadConnections(){
  const value=Number(localStorage.getItem('downloadConnections'))
@@ -62,7 +62,7 @@ function updateSourceNote(){
 }
 function measureSources(id){
  const panel=$('.source-picker'),b=builds.find(row=>row.id===id)
- if(!panel||!b||!window.ktb?.testSources||job)return
+ if(!panel||!b||!window.ktb?.testSources)return
  const button=panel.querySelector('button'),note=panel.querySelector('.source-note')
  const [auto,...values]=panel.querySelectorAll('.source-speed')
  button.disabled=true
@@ -73,7 +73,7 @@ function measureSources(id){
  const test=sourceTest={id}
  test.pending=window.ktb.testSources(id).catch(()=>[]).then(results=>{
   test.pending=null
-  if(test!==sourceTest&&test!==job?.test)return
+  if(test!==sourceTest&&test!==job?.test&&test!==sourceRequestTest)return
   button.disabled=false
   button.textContent='Retest'
   let best=0
@@ -113,16 +113,20 @@ async function measureInstall(b){
  if(label)label.textContent=installedSize(b)
 }
 function installRow(b,current,remix=false){
- const pending=job?.key===b.id
+ const queued=typeof downloadItem==='function'?downloadItem(b.id):null
+ const pending=job?.key===b.id||queued?.status==='active'
+ const resumable=b.partial||queued?.bytes>0
  const archive=!b.localOnly&&b.size>0?gb(b.size)+(b.format==='buildpatch'?' download':' archive'):''
  let size=b.installed?installedSize(b):archive||'From disk'
- if(!b.installed&&!pending&&b.partial&&b.savedBytes!=null)size=downloadAmount(b.savedBytes)+' saved · '+esc(downloadPercent(b.savedBytes,b.size))
+ if(!b.installed&&!pending&&resumable){const saved=b.savedBytes??queued?.bytes??0;size=downloadAmount(saved)+' saved · '+esc(downloadPercent(saved,b.size))}
  let action
- if(pending)action=job.pausing?'<small>Pausing…</small>':job.op==='download'?act('pause-'+b.id,'Pause','get'):'<small>Working…</small>'
+ if(pending)action=queued?.status==='pausing'||job?.pausing?'<small>Pausing…</small>':queued?.canPause?act('queue|pause|'+b.id,'Pause','get'):job?.op==='download'?act('pause-'+b.id,'Pause','get'):'<small>Working…</small>'
+ else if(queued?.status==='queued')action=act('downloads','Queued','get')
+ else if(queued?.status==='paused'||queued?.status==='failed')action=(resumable?act('clear-'+b.id,'Clear','delete'):'')+act('version-'+b.id,queued.status==='failed'?'Retry':'Resume','get')
  else if(b.installed)action=b.managed?act('delete-'+b.id,'Delete','delete'):'<small>Local build</small>'
  else if(b.localOnly)action=act('local-'+b.id,'Add local','get')
  else action=(b.partial?act('clear-'+b.id,'Clear','delete'):'')+act('version-'+b.id,b.partial?'Resume':'Download','get')
- const detail=b.s>10?runtimeLabel(b):!remix&&b.id===remixBuildId?'Shared with Remix':''
+ const detail=b.preBR?'Save the World · Pre-Battle Royale':b.s>10?runtimeLabel(b):!remix&&b.id===remixBuildId?'Shared with Remix':''
  const support=detail?'<small class="runtime-label">'+esc(detail)+'</small>':''
  const sizes='<small class="install-size"><span id="bytes-'+b.id+'">'+size+'</span>'+
   (b.installed&&archive?'<span class="archive-size">'+archive+'</span>':'')+'</small>'
@@ -131,8 +135,10 @@ function installRow(b,current,remix=false){
 function confirmTransfer(action,id){
  const b=builds.find(x=>x.id===id)
  if(!b||b.localOnly)return
- if(job)return notify('Finish the current transfer first.')
- const label={delete:'Delete',download:b.partial?'Resume':'Download',clear:'Clear partial download for'}[action]
+ const queued=typeof downloadItem==='function'?downloadItem(b.id):null
+ const savedBytes=b.savedBytes??(queued?.bytes>0?queued.bytes:null)
+ const resumable=b.partial||savedBytes!=null||['paused','failed'].includes(queued?.status)
+ const label={delete:'Delete',download:resumable?'Resume':'Download',clear:'Clear partial download for'}[action]
  const folder=b.id===remixBuildId?'the folder shared by Season 3 v'+b.v+' and Remix':'the managed game folder'
  const direct=b.format==='buildpatch'
  const archive=b.sources?.some(s=>s.id==='builds.rebootfn.org')?'Internet Archive or Reboot':'Internet Archive'
@@ -141,10 +147,11 @@ function confirmTransfer(action,id){
  const detail=managementOnly?'This download contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.':runtimeNote(b)
  const space=direct?gb(b.expanded+256*1024**2)+' free for a full install.':gb(b.expanded+b.size+256*1024**2)+' free for download and extraction.'
  const platformNote=action==='download'?((b.expanded?'<p>Allow '+space+'</p>':'')+(detail?'<p>'+esc(detail)+'</p>':'')):''
- const saved=b.partial&&b.savedBytes!=null?'<p>'+downloadAmount(b.savedBytes)+' of '+gb(b.size)+' saved ('+esc(downloadPercent(b.savedBytes,b.size))+')</p>':''
+ const saved=savedBytes!=null?'<p>'+downloadAmount(savedBytes)+' of '+gb(b.size)+' saved ('+esc(downloadPercent(savedBytes,b.size))+')</p>':''
  const picker=action==='download'?sourcePicker(b):''
  const scanner=picker?'<div class="scan-status" role="status">Checking malware scanner…</div>':''
- show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p><p>'+explanation+'</p>'+saved+picker+platformNote+scanner+'<div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
+ const era=b.preBR?'<p class="build-era">Save the World · Pre-Battle Royale build</p>':''
+ show(label+' v'+b.v+'?', '<p>'+title(b.s)+' · CL '+b.id+'</p>'+era+'<p>'+explanation+'</p>'+saved+picker+platformNote+scanner+'<div class="row transfer-actions">'+act('season-'+b.s,'Cancel','blue')+act('start-'+action+'-'+id,action==='clear'?'Clear':label,action==='download'?'blue':'delete')+'</div>')
  if(scanner){
   const el=$('.scan-status'),button=$('[data-act="start-download-'+id+'"]')
   core('scanner-info').then(name=>{
@@ -209,6 +216,25 @@ function refreshTransferTiles(){
 async function startTransfer(op,id){
  const b=builds.find(x=>x.id===id)
  if(!b)return
+ if(op!=='pause'&&(downloadQueueState?.active||job)){
+  let choice,sourceTestForRequest
+  if(op==='download'&&b.sources?.length){
+   choice=$('.source-picker input:checked')?.value||'auto'
+   if(choice==='auto'&&sourceTest?.id===id){sourceTestForRequest=sourceRequestTest=sourceTest;sourceTest=null}
+   else cancelSourceTest()
+  }
+  dialog.close()
+  notify('Adding '+title(b.s)+' v'+b.v+' to the queue…')
+  try{
+   if(sourceTestForRequest?.pending)await sourceTestForRequest.pending
+   if(sourceRequestTest===sourceTestForRequest)sourceRequestTest=null
+   const source=op==='download'&&choice?[choice,sourceTestForRequest?.fastest]:[]
+   const result=await window.ktb.transfer(op,id,downloadConnections(),...source)
+   if(result.error)throw Error(result.error)
+   notify(result.queued?'Added to Downloads.':'Transfer started.')
+  }catch(error){if(sourceRequestTest===sourceTestForRequest)sourceRequestTest=null;notify(error.message)}
+  return
+ }
  if(op!=='pause'){
   if(job)return notify('Finish the current transfer first.')
   samples=[]
@@ -282,7 +308,10 @@ window.ktb?.onTransfer?.(message=>{
   measureInstall(b)
  }
  refreshTransferTiles()
- if(dialog.open&&($('#job-detail')||($('.installs')&&season===b.s)))manage(b.s,true)
+ if(dialog.open&&($('#job-detail')||($('.installs')&&season===b.s))){
+  const remix=$('.remix-manage-note')?builds.find(build=>build.id===remixBuildId):null
+  manage(b.s,true,remix)
+ }
  if(message.error){
   downloadStatus.hidden=false
   downloadStatus.textContent='Transfer failed · Details'
@@ -310,6 +339,7 @@ async function retryRegistration(id){
  notify('Registering in Core…')
  try{
   await core('register',id)
+  await window.ktb?.queueAction?.('remove',id)
   await loadCore()
   delete downloadStatus.dataset.unregistered
   downloadStatus.hidden=true

@@ -19,7 +19,7 @@ const paths={
 const svg=name=>'<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
 const icon=name=>'<i>'+svg(name)+'</i>'
 document.querySelectorAll('[data-icon]').forEach(i=>i.innerHTML=svg(i.dataset.icon))
-const nav=['Seasons','Servers','Match controls','Logs','Admin','Settings']
+const nav=['Seasons','Downloads','Servers','Match controls','Logs','Admin','Settings']
 let page=0, builds=[], selected, season=3, draft, timer
 const prefs={mode:'Solo',bots:99,skill:10,fill:true,host:'Local server',region:'Europe',size:'4K',upscale:'FSR',quality:'Quality',sound:true,name:'',time:'Default',event:'None',loot:'Pump Shotgun',count:1,items:true,voice:false,aggression:'Storm phases',idle:true}
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
@@ -55,7 +55,7 @@ async function loadExtras(){
  if(!window.ktb?.core)return
  try{
   const profile=await core('graphics')
-  if(profile){Object.assign(prefs,profile);graphicsAvailable=true;if(page===5)render()}
+  if(profile){Object.assign(prefs,profile);graphicsAvailable=true;if(page===6)render()}
  }catch(e){notify(e.message)}
 }
 document.addEventListener('error',e=>{if(e.target.matches?.('.tile img'))e.target.hidden=true},true)
@@ -115,7 +115,7 @@ async function initUpdates(){
  const version=await core('update-info').catch(()=>null)
  if(typeof version!=='string')return
  installedVersion=version
- if(page===5)render()
+ if(page===6)render()
  await checkUpdates()
 }
 window.addEventListener('focus',()=>offerUpdate())
@@ -217,7 +217,7 @@ function showGame(next){
  // The launcher log can lag or be inaccessible while a Windows game is running.
  if(liveGame&&startingBuild?.id===liveGame.id&&startingBuild.remix===!!liveGame.remix&&
     ['playing','closing','guests'].includes(liveGame.phase))startingBuild.finish()
- if(changedBackend&&[1,2,4].includes(page))render()
+ if(changedBackend&&[2,3,5].includes(page))render()
  // Update in place to preserve keyboard focus and the scroll position.
  for(const button of document.querySelectorAll('.tile [data-build]')){
   const build=builds.find(b=>b.id===button.dataset.build)
@@ -260,9 +260,11 @@ function seasonTile(item){
   const range=downloads.length?'v'+downloads[0].v+(downloads.length>1?'–v'+downloads.at(-1).v:''):''
   const info=downloads.length?downloads.length+' build'+(downloads.length===1?'':'s')+' · '+range:'No builds available'
   const available='<div class="available">'+(b&&n>10&&!managementOnly?runtimeLabel(b):info)+'</div>'
+  const seasonTransfer=typeof downloadItem==='function'&&downloadQueueState?[downloadQueueState.active,...downloadQueueState.queued,...downloadQueueState.paused].filter(row=>row?.op==='download').find(row=>downloadBuild(row.key)?.s===n):null
   const pending=job?.op==='download'&&job.season===n
   let actions=b?act('manage-'+n,'Manage','blue')+act(...buttonState(b),b.id):''
-  if(pending)actions+=act('pause-'+job.key,'<span></span><small></small>','play transfer-button')
+  if(!b&&(seasonTransfer||pending))actions=act('season-'+n,'Manage','blue')+(pending?act('pause-'+job.key,'<span></span><small></small>','play transfer-button'):act('downloads',({active:'View download',paused:'Paused',failed:'Needs attention',pausing:'Pausing'})[seasonTransfer.status]||'Queued','play'))
+  else if(pending)actions+=act('pause-'+job.key,'<span></span><small></small>','play transfer-button')
   else if(!b&&downloads.length)actions=act('season-'+n,icon('download')+' DOWNLOAD','play')
   else if(!b)actions='<button class="unavailable" disabled>UNAVAILABLE</button>'
   const image='<img data-art-season="'+n+'" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer" src="'+esc(item.art||art(n))+'">'
@@ -290,11 +292,13 @@ function library(){
 }
 function formPage(name,content){return '<section class="page settings">'+heading(name)+'<div class="form">'+content+'</div></section>'}
 function render(){
- $('nav').innerHTML=nav.map((n,i)=>act(n.toLowerCase(),n,page===i?'on':'')).join('')
+ $('nav').innerHTML=nav.map((n,i)=>act(n.toLowerCase(),i===1&&typeof downloadNavLabel==='function'?downloadNavLabel():n,page===i?'on':'')).join('')
+ $('nav .on')?.setAttribute('aria-current','page')
  $('#back').textContent=page?'Back':'Exit'
  clearTimeout(logTimer);clearTimeout(serverTimer)
  if(!builds.length)return
  main.innerHTML=[library,
+ downloadsPage,
  servers,
  matchPage,
  logsPage,adminPage,
@@ -304,6 +308,7 @@ function render(){
  main.scrollTop=0
  if($('#bot-panel'))botPanel()
  if(page===0)syncTransferButton()
+ if(page===1)finishDownloadsRender()
  if($('#sessions'))refreshServers()
  if($('#lines'))refreshLog(true)
 }
@@ -320,7 +325,7 @@ function manage(n,install=false,remixBuild=null){
  const installsAction=remixBuild?'remix-installs':'season-'+n
  const caption=remixBuild?'KTB Remix · '+title(n)+' v'+remixBuild.v:title(n)
  const tabs='<div class="tabs">'+(current&&!managementOnly?act(manageAction,coreBuild(current)?'Launch settings':'Build details',install?'':'on'):'')+act(installsAction,'Install manager',install||!current?'on':'')+'</div>'
- const note=remixBuild?'<p class="match-note">This install and its launch settings are shared with '+title(n)+' v'+esc(remixBuild.v)+'.</p>':''
+ const note=remixBuild?'<div class="remix-manage-note"><p>This install and its launch settings are shared with '+title(n)+' v'+esc(remixBuild.v)+'.</p><p>Remix adds Season 2 post-processing, rarity effects, Run by Default and requeue after elimination. Bullet spread is reduced by 25% except on shotguns, snipers, SMGs, the LMG and minigun.</p><p>Aiming a sniper or Hunting Rifle moves distant blur from 150 m to 500 m.</p></div>':''
  if(install||!current){
   const rows=list.filter(b=>!b.localOnly||b.installed).map(b=>installRow(b,current,!!remixBuild)).join('')
   const local=!managementOnly&&n>10?act('local-season-'+n,'Add local build','blue'):''
@@ -356,6 +361,7 @@ function run(a){
   return core('graphics',{size,upscale,quality,sharp}).then(msg=>{graphicsDirty=false;notify(msg)}).catch(e=>notify(e.message))
  }
  if(a==='deaths'){show('Match review','<div id="mapRoot">Reading match logs…</div>');const root=$('#mapRoot');core('deaths').then(data=>{if(root.isConnected&&dialog.open)renderMap(root,data)}).catch(e=>root.textContent=e.message);return}
+ if(a.startsWith('queue|'))return handleDownloadAction(a)
  const idx=nav.findIndex(n=>n.toLowerCase()===a)
  if(idx>=0){page=idx; dialog.close();render();return}
  if(['full','close','min','maximize'].includes(a)){if(window.ktb)ktb.window(a);else if(a==='full')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();return}
@@ -421,7 +427,7 @@ function run(a){
  if(/^(forget-|launch$|more-|less-|log-|view-|save-|restart-|ports$|newest$|folder$|copy-log$|browse$)/.test(a))return panelAction(a)
  if(a.startsWith('manage-'))return manage(+a.slice(7))
  if(a.startsWith('season-'))return manage(+a.slice(7),true)
- if(a==='transfer')return transferDetail()
+ if(a==='transfer')return window.ktb?.downloadQueue?run('downloads'):transferDetail()
  if(a.startsWith('reveal-'))return core('reveal',a.slice(7)).catch(e=>notify(e.message))
  if(a.startsWith('register-'))return retryRegistration(a.slice(9))
  if(a.startsWith('start-'))return startTransfer(...a.split('-').slice(1))
@@ -463,7 +469,7 @@ function run(a){
  notify('This action requires the desktop launcher.')
 }
 document.addEventListener('click',e=>{const btn=e.target.closest('button');if(btn)run(btn.dataset.act);else if(e.target.closest('.tile'))e.target.closest('.tile').focus();else if(e.target===dialog&&e.target.getBoundingClientRect().top>e.clientY)dialog.close()})
-document.addEventListener('change',e=>{const el=e.target;if(el.id==='build'){choices.set(season,builds.find(b=>b.id===el.value));render();manage(season);return}if(!el.id.startsWith('field-')||dialog.open)return;const key=el.id.slice(6);if(key==='address'){prefs.address=el.value;return}if(page===5)graphicsDirty=true;prefs[key]=el.type==='checkbox'?el.checked:typeof prefs[key]==='number'?Number(el.value):el.value;render()})
+document.addEventListener('change',e=>{const el=e.target;if(el.id==='build'){choices.set(season,builds.find(b=>b.id===el.value));render();manage(season);return}if(!el.id.startsWith('field-')||dialog.open)return;const key=el.id.slice(6);if(key==='address'){prefs.address=el.value;return}if(page===6)graphicsDirty=true;prefs[key]=el.type==='checkbox'?el.checked:typeof prefs[key]==='number'?Number(el.value):el.value;render()})
 $('header').ondblclick=e=>{if(!e.target.closest('button'))run('maximize')}
 render()
 ;(async()=>{
@@ -473,6 +479,7 @@ render()
  
  builds.sort((a,b)=>a.v.localeCompare(b.v,'en',{numeric:true})||Number(a.id)-Number(b.id))
  render()
+ initDownloadsSurface()
  if(builds.some(b=>b.importError))notify('Could not read local-builds.json. Check the file in your KTB folder to restore local imports.')
  loadExtras()
  if(window.ktb?.core){

@@ -2,6 +2,7 @@ import graphics
 from parallel import download,saved,clear,pieces
 import os,json,threading,subprocess,hashlib,shutil,time,secrets,re
 from pathlib import Path
+from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 os.chdir(Path(__file__).resolve().parent)
 root=Path.cwd()
@@ -16,6 +17,8 @@ def sources(record):
  tail=url.split('/download/',1)[1]
  rows=mirrors['archives'].get(tail.split('/',1)[0],[])
  result={s.split('/',1)[0]:'https://'+s+'/items/'+tail for s in rows}
+ for copy in mirrors['alternates'].get(record['id'],[]):
+  result[urlsplit(copy['url']).hostname]=copy['url']
  alt=mirrors['reboot'].get(record['id'])
  if alt:result['builds.rebootfn.org']=alt['url']
  return result

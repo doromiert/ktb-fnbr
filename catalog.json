@@ -1,6 +1,26 @@
 [
   {
     "s": 0,
+    "id": "3532353",
+    "v": "1.1",
+    "preBR": true,
+    "url": "https://archive.org/download/fortnite-cert-cl-3532353-1.-7z/%2B%2BFortnite%2BCert-CL-3532353%20%281%29.7z",
+    "size": 5428813433,
+    "sha1": "2fb9db005ec14ca9ec24be1036dcba37c496ac27",
+    "expanded": 15159217819
+  },
+  {
+    "s": 0,
+    "id": "3541083",
+    "v": "1.2",
+    "preBR": true,
+    "url": "https://archive.org/download/fn-v0-archive/builds/1.2-Cert-CL-3541083.7z",
+    "size": 5427781600,
+    "sha1": "a4cb5025b5584128a6df0bb462268c7345646a02",
+    "expanded": 15198119899
+  },
+  {
+    "s": 0,
     "id": "3700114",
     "v": "1.7.2",
     "url": "https://archive.org/download/fn-v0-archive/builds/1.7.2-Cert-CL-3700114.7z",

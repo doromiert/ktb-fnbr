@@ -4,11 +4,11 @@ const fs=require('node:fs/promises')
 const p=require('node:path')
 const os=require('node:os')
 const catalog=require('../catalog.json')
-const {epic,samples,reboot}=require('../download-sources.json')
+const {epic,samples,reboot,alternates}=require('../download-sources.json')
 const {routes,sources,options,pool,testSources,archiveRange}=require('./download-sources.cjs')
 const {download}=require('./native-install.cjs')
 const {transfers}=require('./transfers.cjs')
-const archive=catalog[0],patch=catalog.find(b=>b.format==='buildpatch')
+const archive=catalog.find(b=>b.id==='3700114'),patch=catalog.find(b=>b.format==='buildpatch')
 
 test('Every download has at least two fixed HTTPS routes to the exact same object',()=>{
  let copies=0,independent=0,wrapped=0
@@ -39,6 +39,11 @@ test('Every download has at least two fixed HTTPS routes to the exact same objec
      assert.match(b.url,/\.zip$/)
     }
     independent++
+   }else if(alternates[b.id]?.some(copy=>copy.url===s.url)){
+    const url=new URL(s.url)
+    assert.equal(url.protocol,'https:')
+    assert.equal(url.hostname,s.id)
+    assert.equal(b.id,'3532353')
    }else{
     assert.match(s.url,/^https:\/\/[a-z0-9]+\.(us|ca)\.archive\.org\/\d+\/items\//)
     assert.equal(s.url.split('/items/')[1],b.url.split('/download/')[1])
@@ -46,7 +51,7 @@ test('Every download has at least two fixed HTTPS routes to the exact same objec
    }
   }
  }
- assert.equal(copies,730)
+ assert.equal(copies,736)
  assert.equal(independent-wrapped,19)
  assert.equal(wrapped,Object.values(reboot).filter(v=>v.offset).length)
  assert.equal(wrapped,56)
@@ -54,7 +59,7 @@ test('Every download has at least two fixed HTTPS routes to the exact same objec
 })
 test('Unknown, cross-build and arbitrary URL selections never launch a transfer',()=>{
  const jobs=transfers('/unused',()=>{},()=>assert.fail('worker created'))
- for(const bad of ['https://localhost/a','127.0.0.1','constructor','__proto__',null,[],epic[0],sources(catalog[1])[0].id]){
+ for(const bad of ['https://localhost/a','127.0.0.1','constructor','__proto__',null,[],epic[0],sources(catalog.find(b=>b.s===1))[0].id]){
   assert.throws(()=>jobs.action('download',archive.id,8,bad),/Unknown download source/)
   assert.throws(()=>jobs.action('download',archive.id,8,'auto',bad),/Unknown download source/)
  }

@@ -200,7 +200,7 @@ async function installBuildPatch({root,b,signal,report,request=fetch,connections
  await prepare(game,files,signal)
  const saved=await state(dir,b),bits=Buffer.from(saved?.completed||'','base64')
  const done=bits.length===chunks.length?bits:Buffer.alloc(chunks.length)
- let bytes=0,needed=0,next=0,last=0,saving=false,lastSave=Date.now(),failure
+ let bytes=0,writtenBytes=0,needed=0,next=0,last=0,saving=false,lastSave=Date.now(),failure
  const pending=[]
  for(const [i,c] of chunks.entries()){
   if(done[i]===1&&c.parts.every(part=>part.position+part.length<=part.file.present))bytes+=c.length
@@ -227,12 +227,13 @@ async function installBuildPatch({root,b,signal,report,request=fetch,connections
     const url=chunkURL(c)
     const data=await fetchVerified(mirrors,id=>url.replace('download.epicgames.com',id),
      c.window+65536,cancel,request,raw=>unpackChunk(raw,c),
-     source=>report({phase:'Retrying download',source,bytes}))
+     source=>report({phase:'Retrying download',source,bytes,writtenBytes}))
     await writeChunk(c,data,cancel)
     done[i]=1
     bytes+=c.length
+    for(const part of c.parts)writtenBytes+=part.length
     if(Date.now()-last>=200){
-     report({phase:'Downloading',source:mirrors.first,bytes,connections:count})
+     report({phase:'Downloading',source:mirrors.first,bytes,writtenBytes,connections:count})
      last=Date.now()
     }
     if(!saving&&Date.now()-lastSave>=3000){
@@ -246,11 +247,12 @@ async function installBuildPatch({root,b,signal,report,request=fetch,connections
    stop.abort()
   }
  }
- report({phase:'Downloading',source:mirrors.first,bytes,connections:count})
+ report({phase:'Downloading',source:mirrors.first,bytes,writtenBytes,connections:count})
  await Promise.all(Array.from({length:count},worker))
  await checkpoint()
  if(failure)throw failure
  signal.throwIfAborted()
+ report({phase:'Downloading',source:mirrors.first,bytes,writtenBytes,connections:0})
  await checkTree(game,files,signal)
  const damaged=await verifyFiles(files,signal,report,expanded)
  if(damaged){

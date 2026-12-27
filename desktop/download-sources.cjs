@@ -1,6 +1,6 @@
 // Only the packaged catalog supplies paths. The renderer can select a host
 // for this changelist, never a URL, a filename or a different build.
-const {epic,archives,samples,reboot}=require('../download-sources.json')
+const {epic,archives,alternates,samples,reboot}=require('../download-sources.json')
 const cloud='/Builds/Fortnite/CloudDir/ChunksV4/'
 const labels=['Epic Games','Fastly','Akamai']
 const host=url=>new URL(url).hostname
@@ -16,6 +16,9 @@ function sources(b){
   const label='Archive '+region+(all.filter(v=>v.includes('.'+region.toLowerCase()+'.')).length>1?' '+regions[region]:'')
   return {id,label,url:'https://'+id+'/'+shard+'/items/'+b.url.slice('https://archive.org/download/'.length)}
  })
+ // An identical archive may have a different filename on another provider.
+ // All routes still share the catalog's size, checksum and saved ranges.
+ for(const {label,url} of alternates[b.id]||[])result.push({id:host(url),label,url})
  const backup=reboot[b.id]
  if(backup&&name)result.push({id:host(backup.url),label:'Reboot',url:backup.url})
  return result

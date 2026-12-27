@@ -56,6 +56,9 @@ try
         ? ChapterRuntime.Select(settings, changelist, AppContext.BaseDirectory, externalChapterBackend, host.Node.Executable)
         : null;
     Environment.SetEnvironmentVariable("KTB_ADVANCED_BOTS_CL", botBuild);
+    // Stock and Remix share the same Season 3 executable and local bot server.
+    // Derive the server rules from this launch, including when switching back to stock.
+    Environment.SetEnvironmentVariable("KTB_REMIX", remix ? "1" : null);
     if (chapter)
     {
         host.Dlls.Configure(settings.Dlls);
@@ -72,6 +75,15 @@ try
         return 5;
     }
     host.Log.Write($"KTB: preparing CL-{changelist}");
+    // The usual BR-only configuration would start zero servers on these
+    // Save the World builds. Supply one for this session without saving it.
+    if (changelist is KnownBuilds.Cert or KnownBuilds.Fortnite12 &&
+        settings.Servers.Enabled && !settings.Backend.UseRemote &&
+        settings.Servers.Instances == 0 && settings.Servers.BattleRoyaleInstances > 0)
+    {
+        settings.Servers.Instances = 1;
+        host.Log.Write("KTB: starting one local Save the World server for this pre-Battle Royale build.");
+    }
     // Only the Windows package carries this server. Keep Core's managed
     // client and redirect updates and respect explicitly chosen DLL sources.
     var server = Path.Combine(AppContext.BaseDirectory, "bots", "Core.dll");

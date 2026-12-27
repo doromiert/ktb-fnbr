@@ -90,7 +90,7 @@ async function download(file,b,signal,report,request=fetch,connections=8,checkSp
  }
  function progress(phase='Downloading'){
   last=Date.now()
-  report({phase,source:host(mirrors.first),bytes,connections:active})
+  report({phase,source:host(mirrors.first),bytes,initialBytes:initial,connections:active})
  }
  async function fetchPart(part){
   const end=part[1],tried=new Set()

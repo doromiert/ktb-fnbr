@@ -6,6 +6,9 @@ namespace Profiles
 {
     enum Phase { Morning, Day, Evening, Night };
 
+    // Keep the normal 250 m transition width, but start it at 500 m while aiming.
+    inline constexpr float SniperFocusDistance = 50000.f;
+
     template<class Settings>
     static void WorldFocus(Settings& s, float altitudeBlend)
     {
@@ -64,8 +67,7 @@ namespace Profiles
         s.Rgb(L"ColorSaturationMidtones", byPhase(1.23f, 1.25f, 1.15f, 1.1f));
         s.Rgb(L"ColorSaturationShadows", byPhase(1.25f, 1.25f, 1.5f, 1.2f));
 
-        // Gaussian focus. Distances are in Unreal units (cm). The subtle
-        // far blur in the world and the much stronger scope blur are distinct.
+        // Gaussian focus in centimeters. Both scope layers inherit this pass.
         s.Mode(L"DepthOfFieldMethod", 1);
         if (menu)
         {
@@ -135,10 +137,13 @@ namespace Profiles
     }
 
     template<class Settings>
-    static void Scope(Settings& s, bool secondary)
+    static void Scope(Settings& s)
     {
-        // Leave the native reticle and the night vision material intact.
-        s.Inherit({L"DepthOfFieldScale"});
-        s.Mode(L"DepthOfFieldMethod", 1, !secondary);
+        // CL-4019403's primary scope sets near blur to 20 with no transition.
+        // Moving that layer's focus out to 500 m blurs everything closer.
+        // Both scope layers should inherit the world DoF chain. Keep their
+        // native reticle, vignette intensity and night vision blendables.
+        s.Inherit({L"DepthOfFieldMethod", L"DepthOfFieldScale", L"DepthOfFieldFocalDistance",
+            L"DepthOfFieldNearTransitionRegion", L"DepthOfFieldNearBlurSize", L"DepthOfFieldVignetteSize"});
     }
 }

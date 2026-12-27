@@ -61,3 +61,16 @@ index c99bccd..1581f91 100644
              if (PeImage.CheckX64(path, dll: true) is { } problem)
              {
                  throw new DllException(problem);
+@@ -239,5 +246,12 @@ public sealed class DllStore
+         var source = Path.Combine(_settings.LocalFolder, name);
++        // An optional local Remix server can be staged without replacing the
++        // server used by stock sessions or a previous launcher still in play.
++        if (UseRemixClient && name == CoreDlls.FileName(DllRole.Server))
++        {
++            var remix = Path.Combine(_settings.LocalFolder, "Remix", name);
++            if (File.Exists(remix)) source = remix;
++        }
+         if (!File.Exists(source))
+         {
+             throw new DllException($"{source} doesn't exist");
+         }

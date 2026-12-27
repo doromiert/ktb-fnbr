@@ -51,13 +51,13 @@ if args.stock:
     if git(src, 'status', '--porcelain', capture_output=True).stdout:
         raise SystemExit('Stock components require a clean --out directory.')
 else:
-    policy = root/'bot-build/policy/KtbBotPolicy.h'
+    policy = root/('remix/WeaponBloomPolicy.inl' if args.classic else 'bot-build/policy/KtbBotPolicy.h')
     target = src/'FortniteGame/Source/FortniteGame/Private/Athena/AI'/policy.name
     if target.is_symlink() or (target.exists() and target.read_bytes() != policy.read_bytes()):
         raise SystemExit(f'Policy differs at {target}. Review the changes or choose a fresh --out directory.')
     if git(src, 'apply', '--reverse', '--check', patch, stderr=sp.DEVNULL, check=False).returncode:
         git(src, 'apply', '--check', patch)
         git(src, 'apply', patch)
-    if not args.classic and not target.exists():
+    if not target.exists():
         shutil.copyfile(policy, target)
 print('Prepared', 'stock components' if args.stock else 'KTB bots', 'in', src)
