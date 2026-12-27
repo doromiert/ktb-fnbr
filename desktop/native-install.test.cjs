@@ -38,7 +38,7 @@ test('Native transfer can pause, resume by byte range and reject a corrupt archi
  })
  assert.deepEqual(await fs.readFile(path),data)
  await assert.rejects(install({root,b,tool:process.execPath,op:'download',signal:new AbortController().signal,report:()=>{},request:async()=>new Response('foobar')}),/Checksum mismatch/)
- assert.deepEqual(await inspect(root,b),{partial:false,managed:false,installed:false})
+ assert.deepEqual(await inspect(root,b),{partial:false,managed:false,installed:false,archive:null})
 })
 for(const platform of ['darwin','win32']){
  test(platform+' worker clears only its own partial archive without Python',async t=>{
@@ -89,7 +89,7 @@ for(const fmt of ['7z','zip'])test('Real 7-Zip publishes a validated '+fmt+' arc
  assert.equal((await inspect(root,b)).installed,false)
  await install({...params,op:'download'})
  assert(phases.includes('Verifying')&&phases.includes('Extracting')&&phases.at(-1)==='Scanned')
- assert.deepEqual(await inspect(root,b),{installed:true,managed:true,partial:false})
+ assert.deepEqual(await inspect(root,b),{installed:true,managed:true,partial:false,archive:null})
  const dest=p.join(root,'builds','CL-'+id)
  assert.equal(await fs.readFile(p.join(dest,exe),'utf8'),'fixture')
  await assert.rejects(fs.stat(p.join(dest,'.egstore')),{code:'ENOENT'})

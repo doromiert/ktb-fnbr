@@ -128,7 +128,7 @@ The backup includes files and logs inside the selected game folder. Keep it priv
 
 Use the updated KTB client with Season 3 v3.6 (CL-4019403), either classic or Remix. The host enables a local Battle Royale server in **Servers** and launches the game. Select **POI Duel** in the lobby’s limited-time mode slot and leave the custom key blank.
 
-- **Play alone.** Ready up by yourself to face exactly one bot. KTB never matches you with a stranger.
+- **Play alone.** Ready up by yourself to face exactly one bot. It lands near a weapon, gathers materials for cover and searches the town. If it loses sight of you, it checks your last known position and listens for nearby footsteps and building. It moves toward the next circle early and takes storm damage like you do. KTB never matches you with a stranger.
 - **Play against a friend.** Your friend uses the same build and connects through **Servers → Play on → Join a friend**. [Host setup](../README.md#host-for-friends) covers remote access. Form a party of two, select **POI Duel** and both ready up. You face each other without bots. Choose **Duos** instead to play as teammates.
 
 In a two-player party, warmup waits up to two minutes for both players. The match closes to late joins. A 12-second bus route crosses a random named location with eight seconds to jump. The map previews the storm circle while you’re on the bus. The circle fits the chosen location and holds for 75 seconds after the drop before it starts shrinking.
