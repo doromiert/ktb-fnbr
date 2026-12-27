@@ -108,15 +108,18 @@ try
         if (!roles.Contains(DllRole.Client)) roles.Add(DllRole.Client);
         host.Log.Write("KTB: selected Season 3 Remix");
     }
+    var waitForBattleRoyale = !settings.Backend.UseRemote && settings.Servers.Enabled &&
+        settings.Servers.BattleRoyaleInstances > 0 && KnownBuilds.HasBattleRoyale(changelist);
+    // Failed slots wait for other starts to finish before retrying alone.
+    // Cover the whole local pool, including spares still booting after Play.
+    if (waitForBattleRoyale && settings.Servers.ReadyTimeoutSeconds == 180)
+        host.Servers.InitialReadyTimeout = TimeSpan.FromSeconds(60);
     host.Start();
-    if (!settings.Backend.UseRemote && settings.Servers.Enabled &&
-        settings.Servers.BattleRoyaleInstances > 0 && KnownBuilds.HasBattleRoyale(changelist))
+    if (waitForBattleRoyale)
     {
-        // Core starts one slot at a time. priority.patch puts this build's BR
-        // slots first. Wait for the backend registration, not just a UDP bind.
+        // Let the client start as soon as the first BR server registers.
         host.Log.Write("KTB: waiting for Battle Royale matchmaking");
         var waiting = System.Diagnostics.Stopwatch.StartNew();
-        var retried = false;
         while (true)
         {
             var slots = host.Servers.Slots.Where(slot =>
@@ -124,16 +127,6 @@ try
                 assignment.Build == settings.SelectedBuild).ToList();
             if (slots.Any(slot => slot.State == ServerState.Ready)) break;
             if (!Publish("hosting")) return 0;
-            // Bound the first cold start on the stock three-minute timeout.
-            // Never interrupt a registering server or override a custom timeout.
-            if (!retried && settings.Servers.ReadyTimeoutSeconds == 180 &&
-                slots.FirstOrDefault(slot => slot.State == ServerState.Starting &&
-                    slot.Since < DateTimeOffset.UtcNow.AddSeconds(-60)) is { } stuck)
-            {
-                retried = true;
-                host.Log.Write("KTB: retrying stalled Battle Royale startup");
-                host.Servers.Restart(stuck.Instance);
-            }
             if (waiting.Elapsed > TimeSpan.FromSeconds(Math.Max(180, settings.Servers.ReadyTimeoutSeconds)))
                 throw new TimeoutException("Battle Royale did not register. Check the server and backend logs.");
             await Task.Delay(500);

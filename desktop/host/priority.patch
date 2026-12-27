@@ -9,3 +9,19 @@
          }
  
          plan.AddRange(KnownBuilds.HostedPlaylistServers(settings.Servers, selected).Select(playlist => new ServerAssignment(name, true, playlist)));
+--- a/src/Core.Launcher.Hosting/Servers/ServerPool.cs
++++ b/src/Core.Launcher.Hosting/Servers/ServerPool.cs
+@@ -97,1 +97,4 @@
++    /// <summary>Optional wall-clock limit for the first start of each slot, before it reports ready.</summary>
++    public TimeSpan InitialReadyTimeout { get; set; }
++
+     public TimeSpan ReadyTimeout { get; private set; }
+@@ -384,3 +387,7 @@
+-            if (ReadyTimeout > TimeSpan.Zero && slot.BootTime >= ReadyTimeout)
++            // A stalled spare must time out even when several servers share boot time.
++            // Once it has retried, allow the full configured budget on slow machines.
++            var firstStartExpired = InitialReadyTimeout > TimeSpan.Zero && slot.Restarts == 0 &&
++                now - slot.StartedAt >= InitialReadyTimeout;
++            if (firstStartExpired || (ReadyTimeout > TimeSpan.Zero && slot.BootTime >= ReadyTimeout))
+             {
+                 _log.Write($"Server {slot.Instance}: no \"Server ready\" after {(now - slot.StartedAt).TotalSeconds:0} s, restarting it");
