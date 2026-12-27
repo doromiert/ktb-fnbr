@@ -2,7 +2,7 @@
 
 Play Season 3 Remix and classic private matches with friends or bots. KTB manages builds, local hosting, graphics and match controls. **Friends need the same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Download beta 1.15 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.15)** · [Launcher setup and controls](desktop/README.md)
+**[Download beta 1.16 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.16)** · [Launcher setup and controls](desktop/README.md)
 
 Windows sets up Core automatically and includes the patched Chapter 1 server. Linux needs initial Core setup. The macOS apps support management only. For later seasons, see [chapter support](desktop/README.md#chapter-support).
 
@@ -82,7 +82,7 @@ On a fresh Windows profile, **Play** already starts one local Battle Royale serv
 
 ## POI Duel
 
-Season 3 v3.6 and Remix show **POI Duel** in the lobby’s limited-time mode slot by default when a compatible server is ready. Select it and leave the custom key blank. Ready up alone to face exactly one bot at a random named location. In a party of two, you and your friend fight each other without bots. No strangers can join. Choose **Duos** to play on the same team. [See the setup and rules](desktop/README.md#poi-duel).
+Season 3 v3.6 and Remix show **POI Duel** in the limited-time mode slot by default once the local Battle Royale host registers. You can queue while the server warms up. Select **POI Duel** and leave the custom key blank. Ready up alone to face exactly one bot at a random named location. In a party of two, you and your friend fight each other without bots. No strangers can join. Choose **Duos** to play on the same team. [See the setup and rules](desktop/README.md#poi-duel).
 
 In regular bot matches, **jeyphr** carries a rocket launcher with unlimited reserve rockets and only picks up health and shield items.
 

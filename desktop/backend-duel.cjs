@@ -24,8 +24,8 @@ function cloudStorage(src){
  src=replace(src,'gameserver = false, unvaulting = null) {','gameserver = false, unvaulting = null, ktbDuel = false) {')
  src=replace(src,'+ forcedQueueSection(build)', '+ forcedQueueSection(build, ktbDuel)')
  src=replace(src,'function cloudStorageRoutes({ tokens, accounts,','function cloudStorageRoutes({ dataDir, matchmaker, tokens, accounts,')
- // Keep the advertised hash and the downloaded ini together if availability
- // changes between requests. A fresh listing always reevaluates the offer.
+ // Keep the advertised hash and the downloaded ini together. A server may
+ // finish starting or go into a match between those requests.
  const files='systemFiles(req, network, settings, vivox, islandLinks, isGameserver(req.session), unvaulting)'
  src=replace(src,'  router.get("/fortnite/api/cloudstorage/system", requireAuth(tokens), (req, res) => {',`
   const ktbOffers = matchmaker.ktbDuelOffers;
@@ -36,7 +36,9 @@ function cloudStorage(src){
       const last = ktbOffers.get(req.session);
       if (!listing && last && last.expires > Date.now()) offer = last.offer;
       else {
-        offer = await matchmaker.ktbDuelAvailable(dataDir, settings?.get?.(), listing);
+        offer = await matchmaker.ktbDuelAvailable(dataDir, settings?.get?.(), last?.offer);
+        if (listing && last?.offer !== offer)
+          console.info("[KTB] 3.6 lobby: " + (offer ? "POI Duel" : "normal rotation"));
         ktbOffers.set(req.session, { offer, expires: Date.now() + 60000 });
       }
     }
@@ -57,8 +59,8 @@ function tickets(src){
  src=replace(src,'/player/:accountId`, requireAuth(tokens), (req, res) => {',
   '/player/:accountId`, requireAuth(tokens), async (req, res) => {')
  src=replace(src,'    if (mode && off) {',`    const ktbCarrier = Number(currentBuild()) === 4019403 && playlistId === 45 && ltm?.id === "impactDuos";
-    const ktbPoiDuel = ktbCarrier && off && await matchmaker.ktbDuelAvailable(dataDir, settingsValue);
     const ktbShown = ktbCarrier && matchmaker.ktbDuelOffers.get(req.session);
+    const ktbPoiDuel = ktbCarrier && off && await matchmaker.ktbDuelAvailable(dataDir, settingsValue, ktbShown?.offer);
     if (ktbShown && ktbShown.offer !== ktbPoiDuel) {
       const reason = "The limited-time mode changed. Return to the lobby and select it again.";
       log("Matchmaking", reason);
@@ -72,11 +74,6 @@ function tickets(src){
           return account && !ktbServerName(account.displayName);
         }))) {
       const reason = "POI Duel takes one player or a party of two with no custom key.";
-      log("Matchmaking", reason);
-      return sendError(res, 400, "errors.com.epicgames.fortnite.matchmaking_disabled", reason);
-    }
-    if (ktbPoiDuel && party.length === 1 && !matchmaker.ktbDuelServers(settingsValue, true)) {
-      const reason = "POI Duel needs an available 3.6 server with bot opponent support.";
       log("Matchmaking", reason);
       return sendError(res, 400, "errors.com.epicgames.fortnite.matchmaking_disabled", reason);
     }
@@ -161,34 +158,40 @@ const warmupLookup=`
     return [...servers].some(server => server.sessionId === session.id && !server.ws.closed);
   }
   function ktbServerSeen(session, botCapable) {
+    const first = !ktbServers.has(session);
+    const upgrade = botCapable && !ktbBotServers.has(session);
+    if (!first && !upgrade) return;
+    ktbServers.add(session);
     if (botCapable) ktbBotServers.add(session);
-    if (!ktbServers.has(session)) {
-      ktbServers.add(session);
-      say("POI Duel: 3.6 gameserver confirmed on UDP port " + session.serverPort + (botCapable ? " (PvP and bot)" : " (PvP only)"));
-      if (waiting.length) placeWaiting();
-    }
+    say("POI Duel: 3.6 gameserver confirmed on UDP port " + session.serverPort + (botCapable ? " (PvP and bot)" : " (PvP only)"));
+    if (waiting.length) placeWaiting();
+  }
+  function ktbDuelLocked(settingsValue) {
+    return ktbEventLock(4019403, settingsValue) || ktbLtmOn("impactDuos", 4019403, settingsValue);
+  }
+  function ktbDuelHost(server) {
+    const session = sessions.get(server.sessionId);
+    if (!session || session.remoteHost || Number(session.hostBuild) !== 4019403 ||
+        server.maxPlayers < 2 || reserved(server) || !tournamentTakes(server, 2) ||
+        (server.regionField && !allowsServerAssignment(server.regionField, 2))) return false;
+    return server.patterns.some(pattern => {
+      const bucket = pattern.split(":").slice(0, 3).concat("2").join(":");
+      return takesBucket(server, bucket, { anyRegion: true }) && hostsMode(server, bucket, 4019403);
+    });
   }
   function ktbDuelServers(settingsValue, needsBot = false) {
-    // A live event or an administrator running the actual Impact playlist
-    // owns the tile. The same numeric id is also reused after Season 3.
-    if (!servers.size || ktbEventLock(4019403, settingsValue) || ktbLtmOn("impactDuos", 4019403, settingsValue)) return 0;
+    // The launcher needs actual free capacity, even when the tile is visible.
+    if (!servers.size || ktbDuelLocked(settingsValue)) return 0;
+    const confirmed = needsBot ? ktbBotServers : ktbServers;
     let count = 0;
     for (const server of servers) {
-      const session = sessions.get(server.sessionId);
-      if (!session || !(needsBot ? ktbBotServers : ktbServers).has(session) || server.forming ||
-          server.ws.closed || server.maxPlayers < 2 || reserved(server) || !tournamentTakes(server, 2) ||
-          (server.regionField && !allowsServerAssignment(server.regionField, 2))) continue;
-      // Duel is assigned as two solo teams. Check the actual server's
-      // advertised buckets, including its network version and exclusions.
-      if (server.patterns.some(pattern => {
-        const bucket = pattern.split(":").slice(0, 3).concat("2").join(":");
-        return takesBucket(server, bucket, { anyRegion: true }) && hostsMode(server, bucket, 4019403);
-      })) count++;
+      if (!server.forming && !server.ws.closed && confirmed.has(sessions.get(server.sessionId)) &&
+          ktbDuelHost(server)) count++;
     }
     return count;
   }
-  async function ktbDuelAvailable(dataDir, settingsValue, listing = false) {
-    if (!dataDir || !servers.size) return false;
+  async function ktbDuelAvailable(dataDir, settingsValue, offered = false) {
+    if (!dataDir || ktbDuelLocked(settingsValue)) return false;
     try {
       const config = JSON.parse(await readKtbMode(ktbPath(dataDir, "ktb-poi-duel.json"), "utf8"));
       if (config?.enabled !== true || String(config.build) !== "4019403") return false;
@@ -198,15 +201,11 @@ const warmupLookup=`
         return false;
       }
     }
-    // A server can register with matchmaking just before its first 2 s
-    // capability retry. Only a lobby listing in that window waits for it.
-    const deadline = Date.now() + 2200;
-    while (listing && Date.now() < deadline && [...servers].some(server =>
-        server.ktbCheckUntil > Date.now() && !ktbServers.has(sessions.get(server.sessionId)))) {
-      if (ktbDuelServers(settingsValue)) return true;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    return ktbDuelServers(settingsValue) > 0;
+    // 3.6 caches its sole LTM on first login. Matchmaking registers the
+    // local BR host before warmup reports its capabilities, sometimes by
+    // tens of seconds. Keep the choice through reconnects and rematches.
+    // Only canHost can assign a game, after that exact session checks in.
+    return offered || [...hosts.values()].some(ktbDuelHost);
   }
   function ktbDuelPlayers(sessionId) {
     // The server can register players before acknowledging AssignMatch.
@@ -227,7 +226,7 @@ import { ltmEventLock as ktbEventLock, ltmOn as ktbLtmOn } from "../events/ltms.
  src=replace(src,'  function canHost(server, party, bucketId, options = {}) {',`  function canHost(server, party, bucketId, options = {}) {
     if (party.ticket.ktbPoiDuel) {
       const supported = party.ticket.partyPlayerIds.length === 1 ? ktbBotServers : ktbServers;
-      if (!supported.has(sessions.get(server.sessionId))) return false;
+      if (server.ws.closed || server.maxPlayers < 2 || !supported.has(sessions.get(server.sessionId))) return false;
     }`)
  src=replace(src,'  function acceptPlayer(ws, ticket) {',pair+`
   function acceptPlayer(ws, ticket) {
@@ -248,8 +247,6 @@ import { ltmEventLock as ktbEventLock, ltmOn as ktbLtmOn } from "../events/ltms.
  const clear=src.includes('if (matches.delete(server.sessionId)) sessions.setMatch?.(server.sessionId, null)')
   ? '' : 'if (matches.get(server.sessionId)?.ktbPoiDuel) matches.delete(server.sessionId);'
  src=replace(src,'    servers.add(server);',`    ${clear}
-    const ktbSession = sessions.get(server.sessionId);
-    if (Number(ktbSession?.hostBuild) === 4019403 && !ktbSession.remoteHost) server.ktbCheckUntil = Date.now() + 2200;
     servers.add(server);`)
  src=replace(src,'    const partyOnly = isPartyOnlyBucket(bucketId, party.ticket.build)',
   '    const partyOnly = party.ticket.ktbPoiDuel || isPartyOnlyBucket(bucketId, party.ticket.build)')
@@ -341,7 +338,7 @@ function sessions(src){
 
 function status(src){
  return replace(src,'const base = { name: "Core-Backend",',
-  'const base = { ktbPoiDuel: true, ktbPoiDuelPlaylist: 45, ktbPoiDuelServers: context.matchmaker.ktbDuelServers(context.settings?.get?.()), ktbPoiDuelBotServers: context.matchmaker.ktbDuelServers(context.settings?.get?.(), true), name: "Core-Backend",')
+  'const base = { ktbPoiDuel: true, ktbPoiDuelQueue: true, ktbPoiDuelPlaylist: 45, ktbPoiDuelServers: context.matchmaker.ktbDuelServers(context.settings?.get?.()), ktbPoiDuelBotServers: context.matchmaker.ktbDuelServers(context.settings?.get?.(), true), name: "Core-Backend",')
 }
 
 const transforms=new Map()

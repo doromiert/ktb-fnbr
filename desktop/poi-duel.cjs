@@ -22,7 +22,7 @@ async function support(port){
   const res=await fetch('http://127.0.0.1:'+port+'/core/api/status',
    {redirect:'error',signal:AbortSignal.timeout(1500)})
   const status=res.ok?await res.json():null
-  if(status?.ktbPoiDuelPlaylist!==45||!Number.isInteger(status.ktbPoiDuelBotServers))return 'outdated'
+  if(status?.ktbPoiDuelPlaylist!==45||!status.ktbPoiDuelQueue||!Number.isInteger(status.ktbPoiDuelBotServers))return 'outdated'
   if(!status.ktbPoiDuelServers)return 'waiting'
   return status.ktbPoiDuelBotServers>0?'ready':'pvpOnly'
  }catch(e){return e.cause?.code==='ECONNREFUSED'?'offline':'unavailable'}
@@ -41,7 +41,7 @@ async function configure(root,local,settings,change){
  const [original,backendState]=await Promise.all([read(),support(Number(backend.Port??5595))])
  const saved=original?JSON.parse(original):null
  // An explicit opt-out from the old Duos toggle still wins. A fresh backend
- // needs no setup or file write for Duel to appear when a server is ready.
+ // needs no setup or file write for Duel to appear when a host registers.
  const enabled=!original||(saved?.enabled===true&&String(saved.build)==='4019403')
  const canHost=!!settings.Servers?.Enabled&&Number(settings.Servers.BattleRoyaleInstances)>0
  const result={enabled,backendState,canHost}

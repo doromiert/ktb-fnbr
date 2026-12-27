@@ -241,7 +241,7 @@ async function duelPanel(choice){
    backendState==='outdated'?'An older backend is still running. The lobby may show Playground. Restart the backend with the updated KTB when idle, then reopen the game.':
    backendState==='unavailable'?'Matchmaking did not respond. Check your local backend.':
    backendState==='offline'?'Start hosting Season 3 v3.6 or Remix to make POI Duel available.':
-   enabled&&backendState==='waiting'?'Normal rotation is active until a compatible v3.6 server and the slot are available.':
+   enabled&&backendState==='waiting'?'Waiting for a free v3.6 server. If POI Duel is in the lobby, ready up to join the queue.':
    enabled&&backendState==='pvpOnly'?'You can duel a friend. Solo Duel needs a free v3.6 server with the updated KTB bots.':
    enabled?'POI Duel is ready in the Season 3 limited-time mode slot.':'Season 3 is using its normal limited-time mode rotation.'
   panel.removeAttribute('role')
