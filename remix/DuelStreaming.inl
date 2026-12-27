@@ -48,6 +48,23 @@ namespace DuelStreaming
 
         bool Full() const { return load && show && lod == -1; }
 
+        // The 3.6 setters don't share an argument naming convention. Use
+        // the one reflected input, and reject any other signature.
+        template<typename T>
+        static bool Input(Reflection::FParams& params, UFunction* fn, EClassCastFlags type, T value)
+        {
+            if (!fn || !fn->HasAnyFunctionFlags(FUNC_Native) || fn->HasAnyFunctionFlags(FUNC_Net)) return false;
+            UProperty* field = nullptr;
+            for (auto arg = fn->GetChildProperties(); arg; arg = arg->Next)
+            {
+                if (!arg->GetClass()->HasAnyCastFlag(CASTCLASS_UProperty) || !(arg->PropertyFlags & CPF_Parm)) continue;
+                if (field || (arg->PropertyFlags & CPF_ReturnParm) || arg->GetOffset_ForInternal() != 0 ||
+                    !arg->GetClass()->HasAnyCastFlag(type) || arg->ArrayDim != 1 || arg->ElementSize != sizeof(T)) return false;
+                field = arg;
+            }
+            return field && params.Set(*field->GetFName().ToString(), value);
+        }
+
         bool Apply(ULevelStreaming* stream) const
         {
             auto level = stream->FindFunction(FName(L"SetLevelLODIndex", FNAME_Find));
@@ -55,9 +72,9 @@ namespace DuelStreaming
             auto visibility = stream->FindFunction(FName(L"SetShouldBeVisible", FNAME_Find));
             if (!loading || !visibility) return false;
             Reflection::FParams a(level), b(loading), c(visibility);
-            if (!b.Set(b.Has(L"bShouldBeLoaded") ? L"bShouldBeLoaded" : L"bInShouldBeLoaded", load) ||
-                !c.Set(c.Has(L"bInShouldBeVisible") ? L"bInShouldBeVisible" : L"bShouldBeVisible", show)) return false;
-            if (level && a.Set(a.Has(L"LODIndex") ? L"LODIndex" : L"InLODIndex", lod)) a.Call(stream);
+            if (!Input(b, loading, CASTCLASS_UBoolProperty, load) ||
+                !Input(c, visibility, CASTCLASS_UBoolProperty, show)) return false;
+            if (level && Input(a, level, CASTCLASS_UIntProperty, lod)) a.Call(stream);
             return b.Call(stream) && c.Call(stream);
         }
     };
@@ -67,6 +84,7 @@ namespace DuelStreaming
         TWeakObjectPtr<ABuildingFoundation> plot;
         TWeakObjectPtr<ULevelStreaming> stream;
         FName package;
+        FName instance;
         Flags before;
     };
 
@@ -134,9 +152,11 @@ namespace DuelStreaming
                 const auto& entry = changed[--release];
                 auto plot = entry.plot.Get();
                 auto stream = entry.stream.Get();
-                if (plot && stream && plot->GetWorld() == w && plot->LevelStreamInfo == stream &&
+                if (plot && stream && plot->GetWorld() == w &&
                     plot->LevelToStream == entry.package &&
-                    static_cast<const TArray<ULevelStreaming*>&>(w->StreamingLevels).Contains(stream))
+                    static_cast<const TArray<ULevelStreaming*>&>(w->StreamingLevels).Contains(stream) &&
+                    (entry.instance.IsNone() ? plot->LevelStreamInfo == stream :
+                        entry.instance == stream->GetWorldAssetPackageFName()))
                 {
                     if (Near(plot, center, range)) continue;
                     Flags current;
@@ -168,10 +188,27 @@ namespace DuelStreaming
                 return level && !level->IsPendingKill() &&
                     static_cast<const TArray<ULevelStreaming*>&>(w->StreamingLevels).Contains(level);
             };
+            // A plot can retain a detached object after streaming out. Reuse
+            // only its exact network package in this world, including the
+            // instance suffix. A source map name alone can refer to many plots.
+            FName instance{};
+            if (!registered(stream) && stage > 0)
+            {
+                const FName name = stream && !stream->IsPendingKill() ? stream->GetWorldAssetPackageFName() : package;
+                if (!name.IsNone() && name.ToString().StartsWith(L"/Temp/Game/Athena/Maps/", ESearchCase::IgnoreCase))
+                {
+                    if (auto live = w->GetLevelStreamingForPackageName(name); registered(live))
+                    {
+                        stream = live;
+                        instance = name;
+                    }
+                    touched = true;
+                }
+            }
             if (!registered(stream) && std::none_of(notified.begin(), notified.end(), [plot](const auto& p) { return p.Get() == plot; }))
             {
                 notified.emplace_back(plot);
-                touched = NotifyPlot(plot, stage > 0);
+                touched = NotifyPlot(plot, stage > 0) || touched;
                 if (plot->IsPendingKill() || plot->LevelToStream != package) return touched;
                 stream = plot->LevelStreamInfo;
             }
@@ -188,7 +225,7 @@ namespace DuelStreaming
             }
             if (!Flags{}.Apply(stream)) { ++refused; return touched; }
             if (!before.Full() && std::none_of(changed.begin(), changed.end(), [stream](const Change& c) { return c.stream.Get() == stream; }))
-                changed.push_back({plot, stream, package, before});
+                changed.push_back({plot, stream, package, instance, before});
             ++requested;
             return true;
         }
@@ -246,6 +283,9 @@ namespace DuelStreaming
                 stage = currentStage;
                 pending.clear();
                 notified.clear();
+                Log::Info(L"KTB: POI Duel return {} stage {}, controller {}, waiting {}",
+                    round + 1, stage, pc->StateName.ToString().ToStdString(),
+                    APlayerController::HasPlayerIsWaiting() && pc->bPlayerIsWaiting);
             }
             // Recollect a few times to include nested foundations that appear
             // only after their parent POI loads. Never flush or pin a level.
