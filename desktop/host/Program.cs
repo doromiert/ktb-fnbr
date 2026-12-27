@@ -117,6 +117,20 @@ try
     }
     var waitForBattleRoyale = !settings.Backend.UseRemote && settings.Servers.Enabled &&
         settings.Servers.BattleRoyaleInstances > 0 && KnownBuilds.HasBattleRoyale(changelist);
+    bool BattleRoyaleReady(ServerSlotView slot) =>
+        slot.State == ServerState.Ready &&
+        host.ServerHosting(slot) is { BattleRoyale: true, Playlist: null } assignment &&
+        assignment.Build == settings.SelectedBuild;
+    // On 3.6 a spare restarting alongside the client can stall both at startup.
+    // Arm this before the pool's first tick. If the ready server goes away the
+    // pool can start its replacement immediately, even during client startup.
+    using var clientStartHold = waitForBattleRoyale && changelist == 4019403 && ServerPlan.For(settings).Count > 1
+        ? new CancellationTokenSource() : null;
+    if (clientStartHold != null)
+    {
+        var hold = clientStartHold.Token;
+        host.Servers.DeferStartsForClient = slot => !hold.IsCancellationRequested && BattleRoyaleReady(slot);
+    }
     // Failed slots wait for other starts to finish before retrying alone.
     // Cover the whole local pool, including spares still booting after Play.
     if (waitForBattleRoyale && settings.Servers.ReadyTimeoutSeconds == 180)
@@ -129,10 +143,7 @@ try
         var waiting = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
-            var slots = host.Servers.Slots.Where(slot =>
-                host.ServerHosting(slot) is { BattleRoyale: true, Playlist: null } assignment &&
-                assignment.Build == settings.SelectedBuild).ToList();
-            if (slots.Any(slot => slot.State == ServerState.Ready)) break;
+            if (host.Servers.Slots.Any(BattleRoyaleReady)) break;
             if (!Publish("hosting")) return 0;
             if (waiting.Elapsed > TimeSpan.FromSeconds(Math.Max(180, settings.Servers.ReadyTimeoutSeconds)))
                 throw new TimeoutException("Battle Royale did not register. Check the server and backend logs.");
@@ -141,6 +152,8 @@ try
         host.Log.Write("KTB: Battle Royale registered");
     }
     if (!Publish("starting")) return 0;
+    // Some client builds do not log the menu, or open their logs exclusively.
+    clientStartHold?.CancelAfter(TimeSpan.FromSeconds(45));
     var start = host.PlayAsync();
     while (!start.IsCompleted)
     {
@@ -152,8 +165,12 @@ try
     var client = host.ClientFor(login);
     if (client == null) return 6;
     host.Log.Write("KTB: game started");
+    var frontendMarker = remix ? "KTB Remix: entered Frontend" : "Cheats: FortPlayerControllerFrontEnd_";
     while (!client.Game.Finished.IsCompleted)
     {
+        if (clientStartHold is { IsCancellationRequested: false } &&
+            host.ClientLog(login).Snapshot().Any(line => line.Contains(frontendMarker, StringComparison.Ordinal)))
+            clientStartHold.Cancel();
         if (!Publish("playing"))
         {
             // Give the client a chance to unregister from the match. Killing
@@ -174,6 +191,7 @@ try
         await Task.WhenAny(client.Game.Finished, Task.Delay(1000));
     }
     await client.Game.Finished;
+    clientStartHold?.Cancel();
     // Keep guest matches alive after the local client leaves.
     while (host.Servers.Slots.Any(slot => host.ServerPlayers(slot)?.Current > 0))
     {

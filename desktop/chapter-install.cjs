@@ -6,9 +6,9 @@ const {bundle,chapterReady,runtime,radarBundle,radarComplete,radarnite}=require(
 const {unpack}=require('./native-install.cjs')
 
 const release={
- url:'https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.16/KTB-0.1.0-beta.1.16-core-chapters.zip',
- bytes:100504707,
- sha256:'09f756a7b5cdf1f12a36911c62e34cc1500defc40d277f82ab5d4f2fd12245ab'
+ url:'https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.17/KTB-0.1.0-beta.1.17-core-chapters.zip',
+ bytes:100505802,
+ sha256:'68593822cb23a1a98ac4f9b4c044ec97a3bfce5ca2363fc37a0156f52c796977'
 }
 const radarRelease={
  url:'https://github.com/Radarnite/radarnite-launcher/releases/download/v3.0.13/RadarniteLauncher-3.0.13.zip',

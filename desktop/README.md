@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.16
+# KTB desktop · beta-1.17
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -131,7 +131,11 @@ Use the updated KTB client with Season 3 v3.6 (CL-4019403), either classic or Re
 - **Play alone.** Ready up by yourself to face exactly one bot. It lands near a weapon, gathers materials for cover and searches the town. If it loses sight of you, it checks your last known position and listens for nearby footsteps and building. It moves toward the next circle early and takes storm damage like you do. KTB never matches you with a stranger.
 - **Play against a friend.** Your friend uses the same build and connects through **Servers → Play on → Join a friend**. [Host setup](../README.md#host-for-friends) covers remote access. Form a party of two, select **POI Duel** and both ready up. You face each other without bots. Choose **Duos** instead to play as teammates.
 
-In a two-player party, warmup waits up to two minutes for both players. The match closes to late joins. A 12-second bus route crosses a random named location with eight seconds to jump. The map previews the storm circle while you’re on the bus. The circle fits the chosen location and holds for 75 seconds after the drop before it starts shrinking.
+**First to 10 round wins takes the series.** Both opponents start each round with **200 HP and 200 shield**. When one dies, the survivor earns a point, including for a fall or storm elimination. The score appears below the compass. After three seconds, both opponents board a new bus with their starting items. You keep the same opponent and score without queuing again.
+
+Each 12-second flight crosses a randomly chosen named location and gives you eight seconds to jump. The location changes between rounds. The map previews the storm circle while you’re on the bus. It fits the location and holds for 75 seconds after the drop before it starts shrinking. The island persists, so opened chests and builds stay where you left them.
+
+In a two-player party, warmup waits up to two minutes for both players. The match closes to late joins.
 
 The host’s **Match controls** prefer **POI Duel** by default. The slot appears when a local v3.6 Battle Royale host registers, even while the server is warming up. If the server is still starting or busy, ready up to wait up to two minutes for a compatible server. Solo Duel waits for one with bot support. A Duel queue never puts you into regular Solo.
 
@@ -204,7 +208,7 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.16 Nix archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.16/KTB-0.1.0-beta.1.16-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
+The [beta-1.17 Nix archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.17/KTB-0.1.0-beta.1.17-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
 
 From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. The package accepts only `KtbHost.exe`, `LICENSE` and the optional Remix client, patched server in `bots/` and their licenses and notices from that directory.
 

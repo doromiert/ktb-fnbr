@@ -11,12 +11,30 @@
          plan.AddRange(KnownBuilds.HostedPlaylistServers(settings.Servers, selected).Select(playlist => new ServerAssignment(name, true, playlist)));
 --- a/src/Core.Launcher.Hosting/Servers/ServerPool.cs
 +++ b/src/Core.Launcher.Hosting/Servers/ServerPool.cs
-@@ -97,1 +97,4 @@
+@@ -97,1 +97,7 @@
 +    /// <summary>Optional wall-clock limit for the first start of each slot, before it reports ready.</summary>
 +    public TimeSpan InitialReadyTimeout { get; set; }
 +
++    /// <summary>Set before starting the pool. Checked under its lock once a server is ready.</summary>
++    public Func<ServerSlotView, bool>? DeferStartsForClient { get; set; }
++
      public TimeSpan ReadyTimeout { get; private set; }
-@@ -384,3 +387,7 @@
+@@ -247,3 +253,14 @@
+         var booting = _slots.Where(slot => slot.Booting).ToList();
+         var due = _slots.Where(slot => slot.Server is null && !slot.Removing && slot.NextStart <= now).ToList();
++        // Advance can make a server ready in the same tick a spare is due.
++        // Leave running slots and the waiting slots' retry deadlines intact.
++        if (due.Count > 0 && DeferStartsForClient is { } defer &&
++            _slots.Any(slot => slot.State == ServerState.Ready && defer(slot.View())))
++        {
++            foreach (var slot in due)
++            {
++                changed |= slot.SetNote("waiting for the game client to start");
++            }
++            return changed;
++        }
+         var noRoom = booting.Count > 0 && due.Count > 0 ? _starter.BootBeside(booting.Count) : null;
+@@ -384,3 +401,7 @@
 -            if (ReadyTimeout > TimeSpan.Zero && slot.BootTime >= ReadyTimeout)
 +            // A stalled spare must time out even when several servers share boot time.
 +            // Once it has retried, allow the full configured budget on slow machines.

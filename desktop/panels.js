@@ -214,7 +214,8 @@ function matchPage(){
   '<div class="duel-banner"><div><h2>POI Duel</h2><strong>1v1 &nbsp;·&nbsp; Bot or friend</strong></div>'+
   '<svg viewBox="0 0 170 100" aria-hidden="true"><circle cx="85" cy="50" r="44"/><path d="M15 81 155 19"/>'+
   '<path d="M139 17 158 18 146 33"/><circle cx="85" cy="50" r="5"/></svg></div>'+
-  '<p>A short bus ride drops you at a random location inside a tight storm circle. Choose <b>POI Duel</b> and leave the custom key blank.</p>'+
+  '<p><b>First to 10 wins.</b> Both players start each round with 200 HP and 200 shield. After each elimination, the bus takes you to a different location.</p>'+
+  '<p>Choose <b>POI Duel</b> and leave the custom key blank.</p>'+
   '<p>Ready up alone to face <b>one bot</b>. In a party of two, you fight <b>each other</b> without bots. No strangers can join. Choose <b>Duos</b> to play as teammates.</p>'+
   '<div id="duel-options" class="form" role="status">Reading limited-time mode settings…</div></div>'+
   (prefs.host==='Join a friend'?'':bots)+'</div></section>'
