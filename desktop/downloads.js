@@ -6,7 +6,7 @@ let queueStructure=''
 function downloadBuild(key){return builds.find(build=>String(build.id)===String(key))}
 function downloadItem(key){
  const state=downloadQueueState
- return state&&[state.active,...state.queued,...state.paused,...state.history].filter(Boolean).find(item=>String(item.key)===String(key))
+ return state&&[state.active,...state.queued,...state.paused,...state.history.filter(item=>item.op==='download')].filter(Boolean).find(item=>String(item.key)===String(key))
 }
 function activeDownloadCount(){
  if(!downloadQueueState)return 0
@@ -17,7 +17,7 @@ function downloadNavLabel(){
  return 'Downloads'+(count?'<span class="nav-count" aria-label="'+count+' transfers">'+count+'</span>':'')
 }
 function downloadRate(bytes){return bytes==null?'Unavailable':downloadAmount(Math.max(0,bytes))+'/s'}
-function downloadOperation(item){return ({download:'Download',delete:'Delete',clear:'Clear saved data'})[item.op]||'Transfer'}
+function downloadOperation(item){return ({download:'Download',delete:'Delete',clear:'Clear saved data',archive:'Local backup',restore:'Local restore',free:'Free space'})[item.op]||'Transfer'}
 function downloadTitle(item){
  const build=downloadBuild(item.key)
  return build?title(build.s)+' · v'+build.v:'CL '+item.key
@@ -37,6 +37,7 @@ function downloadProgress(item){
 }
 function downloadProgressLabel(item){
  const percent=downloadProgress(item)
+ if(item.phase==='Compressing backup'&&item.archiveBytes)return downloadAmount(item.archiveBytes)+' written'+(percent==null?'':' · '+percent.toFixed(0)+'%')
  if(item.phaseBytes!=null&&item.phaseTotal>0)return downloadAmount(item.phaseBytes)+' / '+downloadAmount(item.phaseTotal)+(percent==null?'':' · '+percent.toFixed(1)+'%')
  if(['Downloading','Retrying download'].includes(item.phase)&&item.bytes!=null&&item.total>0)return downloadAmount(item.bytes)+' / '+downloadAmount(item.total)+(percent==null?'':' · '+percent.toFixed(1)+'%')
  return percent==null?(item.phase||item.status):percent.toFixed(1)+'%'
@@ -76,7 +77,8 @@ function activeDownload(item,state){
  const phase=item.phase||'Preparing'
  return '<section class="download-card active-download" aria-labelledby="active-download-title">'+
   '<div class="active-summary"><div><span class="eyebrow" id="active-download-phase">'+esc(phase)+'</span><h2 id="active-download-title">'+esc(downloadTitle(item))+'</h2><p id="active-download-detail">'+downloadSubtitle(item)+'</p></div>'+
-  '<div class="download-actions">'+(item.op==='download'?act('open-cache','Open download folder','quiet'):'')+(item.canPause?queueButton('pause',item.key,'Pause','secondary')+queueButton('cancel',item.key,'Cancel','quiet danger-text'):'<span class="locked-phase">Finishing this step…</span>')+'</div></div>'+
+  '<div class="download-actions">'+(item.op==='download'?act('open-cache','Open download folder','quiet'):'')+(item.canPause?queueButton('pause',item.key,'Pause','secondary'):'')+
+  (item.canPause||item.canCancel?queueButton('cancel',item.key,'Cancel','quiet danger-text'):'<span class="locked-phase">Finishing this step…</span>')+'</div></div>'+
   '<div class="download-metrics"><div><span>Network</span><strong id="download-network">'+esc(downloadRate(state.stats.network))+'</strong></div><div><span>Peak</span><strong id="download-peak">'+esc(downloadRate(state.stats.peak))+'</strong></div><div><span>Disk activity</span><strong id="download-disk">'+esc(downloadRate(state.stats.disk))+'</strong></div></div>'+
   throughputGraph(state)+'<div class="graph-legend"><span class="network-key">Network</span><span class="disk-key">Disk activity</span><span>Last 90 seconds</span></div>'+
   '<div class="active-progress"><div class="row"><strong id="download-progress-phase">'+esc(phase)+'</strong><span id="download-progress-label">'+esc(downloadProgressLabel(item))+'</span></div><progress id="download-progress" max="100" value="'+(progress??0)+'" '+(progress==null?'class="indeterminate"':'')+' aria-label="'+esc(phase)+'"></progress></div>'+
@@ -93,6 +95,10 @@ function queuedDownload(item,index,total){
 }
 function attentionDownload(item){
  const registration=!!item.registrationError,failed=item.status==='failed'||registration,message=item.error||item.registrationError
+ if(['archive','restore'].includes(item.op)&&!registration){
+  return '<li class="queue-item attention-item"><div class="status-mark failed" aria-hidden="true">!</div><div class="queue-copy"><strong>'+esc(downloadTitle(item))+'</strong><span>'+esc(message)+'</span></div><div class="queue-state"><strong>'+downloadOperation(item)+'</strong></div><div class="queue-actions">'+
+   act('season-'+downloadBuild(item.key).s,'Manage','secondary')+queueButton('remove',item.key,'Dismiss','quiet')+'</div></li>'
+ }
  return '<li class="queue-item attention-item"><div class="status-mark '+(failed?'failed':'paused')+'" aria-hidden="true">'+(failed?'!':'Ⅱ')+'</div><div class="queue-copy"><strong>'+esc(downloadTitle(item))+'</strong><span>'+(message?esc(message):failed?'Transfer failed':'Paused · progress kept')+'</span></div><div class="queue-state"><strong>'+(failed?'Needs attention':'Paused')+'</strong><span>'+esc(downloadProgressLabel(item))+'</span></div><div class="queue-actions">'+
   (registration?act('register-'+item.key,'Retry registration','secondary'):queueButton('resume',item.key,failed?'Retry':'Resume','secondary'))+(registration?'':queueButton('now',item.key,'Run now','quiet'))+queueButton('remove',item.key,'Remove','quiet danger-text')+'</div></li>'
 }
@@ -137,7 +143,7 @@ function refreshQueueSurfaces(changed){
 }
 function downloadStructureSignature(state){
  if(!state)return 'loading'
- const item=row=>row&&[row.key,row.op,row.status,!!row.canPause,row.error||'',row.registrationError||''].join(':')
+ const item=row=>row&&[row.key,row.op,row.status,!!row.canPause,!!row.canCancel,row.error||'',row.registrationError||''].join(':')
  return JSON.stringify([item(state.active),(state.queued||[]).map(item),(state.paused||[]).map(item),(state.history||[]).map(item),state.saveError||'', [...downloadActionPending.entries()].sort()])
 }
 function finishDownloadsRender(){downloadStructure=downloadStructureSignature(downloadQueueState);syncDownloadChrome()}

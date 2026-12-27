@@ -104,13 +104,16 @@ try
         var preload = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "backend-requeue.cjs"));
         if (File.Exists(preload)) host.Backend.MatchmakingPreload = preload;
     }
-    if (remix)
+    // Both 3.6 clients can display a server-advertised POI Duel. The stock
+    // client only needs the lobby label. Keep its normal server selection.
+    if (remix || (changelist == 4019403 && File.Exists(Path.Combine(AppContext.BaseDirectory, "KtbRemix.dll"))))
     {
-        host.Dlls.UseRemixClient = true;
+        host.Dlls.UseRemixClient = remix;
+        host.Dlls.UseDuelLobbyClient = !remix;
         host.Dlls.Resolve(DllRole.Client); // Validate the bundled x64 client before starting servers.
         var roles = settings.FindSelectedBuild()!.ClientDlls;
         if (!roles.Contains(DllRole.Client)) roles.Add(DllRole.Client);
-        host.Log.Write("KTB: selected Season 3 Remix");
+        host.Log.Write(remix ? "KTB: selected Season 3 Remix" : "KTB: selected Season 3 with POI Duel lobby support");
     }
     var waitForBattleRoyale = !settings.Backend.UseRemote && settings.Servers.Enabled &&
         settings.Servers.BattleRoyaleInstances > 0 && KnownBuilds.HasBattleRoyale(changelist);

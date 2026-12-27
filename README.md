@@ -2,7 +2,7 @@
 
 Play Season 3 Remix and classic private matches with friends or bots. KTB manages builds, local hosting, graphics and match controls. **Friends need the same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Download beta 1.14 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.14)** · [Launcher setup and controls](desktop/README.md)
+**[Download beta 1.15 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.15)** · [Launcher setup and controls](desktop/README.md)
 
 Windows sets up Core automatically and includes the patched Chapter 1 server. Linux needs initial Core setup. The macOS apps support management only. For later seasons, see [chapter support](desktop/README.md#chapter-support).
 
@@ -66,6 +66,12 @@ If Steam lives elsewhere, set `STEAM_COMPAT_CLIENT_INSTALL_PATH` to the director
 * `./open-controls` opens [Match controls](http://127.0.0.1:18742/). Pick the correct build and refresh after signing in. Locker changes affect only local profiles. Event, loot and time controls depend on the build, permissions and match phase. Regenerate loot lists with `node loot.mjs` after catalog changes.
 * These wrappers start host services. Keep both web tools on loopback. Logs are available with `journalctl --user -u fortnite-ch1-backend -u fortnite-ch1-launcher -n 100`. After exiting Core, stop local services with `systemctl --user stop chapter1-manager chapter1-controls fortnite-ch1-backend`. Units that were never started may be absent.
 
+## Keep a build offline
+
+In **Manage → Install manager**, choose **Archive** to make a local 7z backup. KTB verifies it before offering to free space. Use **Restore** to reinstall from that copy. The same list has a **Changelog** button where release notes are available. [Details](desktop/README.md#local-backups)
+
+Season 3 Remix only needs Season 3 v3.6 (CL-4019403). Its Season 2 look is built in.
+
 ## Host solo
 
 On a fresh Windows profile, **Play** already starts one local Battle Royale server and then the client. For manual hosting in Core Launcher, use the steps below.
@@ -76,7 +82,7 @@ On a fresh Windows profile, **Play** already starts one local Battle Royale serv
 
 ## POI Duel
 
-For a private 1v1, the host selects **Match controls → POI Duel**. Join the same Season 3 v3.6 lobby, form a party of two and ready up in **Duos** with no custom key. You land as opponents at one random named location. [See the setup and rules](desktop/README.md#poi-duel).
+Season 3 v3.6 and Remix show **POI Duel** in the lobby’s limited-time mode slot by default when a compatible server is ready. Select it and leave the custom key blank. Ready up alone to face exactly one bot at a random named location. In a party of two, you and your friend fight each other without bots. No strangers can join. Choose **Duos** to play on the same team. [See the setup and rules](desktop/README.md#poi-duel).
 
 In regular bot matches, **jeyphr** carries a rocket launcher with unlimited reserve rockets and only picks up health and shield items.
 

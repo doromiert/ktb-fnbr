@@ -196,7 +196,7 @@ async function setupChapter(b){
 async function reloadBuild(b){
  const fresh=(await ktb.library()).find(x=>x.id===b.id)
  if(!fresh)throw Error('Build no longer listed.')
- Object.assign(b,{imported:false,managed:false,partial:false,onDisk:fresh.installed,launcherName:null,runtimeReady:undefined,aiWarning:false},fresh)
+ Object.assign(b,{imported:false,managed:false,partial:false,archive:null,onDisk:fresh.installed,launcherName:null,runtimeReady:undefined,aiWarning:false},fresh)
  if(b.installed)choices.set(b.s,b)
  else if(choices.get(b.s)===b)choices.delete(b.s)
  if(page===0)render()
@@ -257,14 +257,16 @@ function seasonTile(item){
   const list=builds.filter(b=>b.s===n)
   const b=choices.get(n)||list.filter(x=>x.installed&&coreBuild(x)).at(-1)||list.filter(x=>x.installed).at(-1)
   const downloads=list.filter(x=>!x.localOnly)
+  const backups=list.filter(x=>x.archive)
   const range=downloads.length?'v'+downloads[0].v+(downloads.length>1?'–v'+downloads.at(-1).v:''):''
   const info=downloads.length?downloads.length+' build'+(downloads.length===1?'':'s')+' · '+range:'No builds available'
-  const available='<div class="available">'+(b&&n>10&&!managementOnly?runtimeLabel(b):info)+'</div>'
+  const available='<div class="available">'+(!b&&backups.length?backups.length+' local backup'+(backups.length===1?'':'s'):b&&n>10&&!managementOnly?runtimeLabel(b):info)+'</div>'
   const seasonTransfer=typeof downloadItem==='function'&&downloadQueueState?[downloadQueueState.active,...downloadQueueState.queued,...downloadQueueState.paused].filter(row=>row?.op==='download').find(row=>downloadBuild(row.key)?.s===n):null
   const pending=job?.op==='download'&&job.season===n
   let actions=b?act('manage-'+n,'Manage','blue')+act(...buttonState(b),b.id):''
   if(!b&&(seasonTransfer||pending))actions=act('season-'+n,'Manage','blue')+(pending?act('pause-'+job.key,'<span></span><small></small>','play transfer-button'):act('downloads',({active:'View download',paused:'Paused',failed:'Needs attention',pausing:'Pausing'})[seasonTransfer.status]||'Queued','play'))
   else if(pending)actions+=act('pause-'+job.key,'<span></span><small></small>','play transfer-button')
+  else if(!b&&backups.length)actions=act('season-'+n,'MANAGE','play')
   else if(!b&&downloads.length)actions=act('season-'+n,icon('download')+' DOWNLOAD','play')
   else if(!b)actions='<button class="unavailable" disabled>UNAVAILABLE</button>'
   const image='<img data-art-season="'+n+'" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer" src="'+esc(item.art||art(n))+'">'
@@ -326,11 +328,23 @@ function manage(n,install=false,remixBuild=null){
  const installsAction=remixBuild?'remix-installs':'season-'+n
  const caption=remixBuild?'KTB Remix · '+title(n)+' v'+remixBuild.v:title(n)
  const tabs='<div class="tabs">'+(current&&!managementOnly?act(manageAction,coreBuild(current)?'Launch settings':'Build details',install?'':'on'):'')+act(installsAction,'Install manager',install||!current?'on':'')+'</div>'
- const note=remixBuild?'<div class="remix-manage-note"><p>This install and its launch settings are shared with '+title(n)+' v'+esc(remixBuild.v)+'.</p><p>Remix adds Season 2 post-processing, rarity effects, Run by Default and requeue after elimination. Bullet spread is reduced by 25% except on shotguns, snipers, SMGs, the LMG and minigun.</p><p>Aiming a sniper or Hunting Rifle moves distant blur from 150 m to 500 m.</p></div>':''
+ const note=remixBuild?'<div class="remix-manage-note"><p>Remix only needs '+title(n)+' v'+esc(remixBuild.v)+'. It shares that install and its launch settings. Seasons 1 and 2 can stay uninstalled.</p><p>Remix adds Season 2 post-processing, rarity effects, Run by Default and requeue after elimination. Bullet spread is reduced by 25% except on shotguns, snipers, SMGs, the LMG and minigun.</p><p>Aiming a sniper or Hunting Rifle moves distant blur from 150 m to 500 m.</p></div>':''
  if(install||!current){
-  const rows=list.filter(b=>!b.localOnly||b.installed).map(b=>installRow(b,current,!!remixBuild)).join('')
+  const rows=()=>list.filter(b=>!b.localOnly||b.installed||b.archive).map(b=>installRow(b,current,!!remixBuild)).join('')
   const local=!managementOnly&&n>10?act('local-season-'+n,'Add local build','blue'):''
-  return show(caption,tabs+note+'<div class="form installs">'+rows+'</div>'+local)
+  show(caption,tabs+note+'<div class="form installs">'+rows()+'</div>'+local)
+  // Backups can be moved to or from another disk while the launcher is open.
+  // Render immediately, then refresh just this season if it is still visible.
+  const panel=$('.installs')
+  if(window.ktb?.core)core('archive-info',list.map(b=>b.id)).then(info=>{
+   if(!panel?.isConnected||!dialog.open||!Array.isArray(info)||info.length!==list.length)return
+   if(!list.some((b,i)=>JSON.stringify(b.archive??null)!==JSON.stringify(info[i])))return
+   const focused=panel.contains(document.activeElement)?document.activeElement.dataset.act:null
+   list.forEach((b,i)=>{b.archive=info[i]})
+   panel.innerHTML=rows()
+   if(focused)panel.querySelector('[data-act="'+focused+'"]')?.focus({preventScroll:true})
+  }).catch(()=>{if(panel?.isConnected&&dialog.open)notify('Could not refresh local backups.')})
+  return
  }
  const picker='<div class="setting"><label for="build">Game version</label><select id="build"'+(remixBuild?' disabled':'')+'>'+installed.map(b=>'<option value="'+b.id+'" '+(b===current?'selected':'')+'>v'+b.v+' · CL '+b.id+'</option>').join('')+'</select></div>'
  const external=['archive','linked'].includes(providerOf(current))
@@ -430,6 +444,17 @@ function run(a){
  if(/^(forget-|launch$|more-|less-|log-|view-|save-|restart-|ports$|newest$|folder$|copy-log$|browse$)/.test(a))return panelAction(a)
  if(a.startsWith('manage-'))return manage(+a.slice(7))
  if(a.startsWith('season-'))return manage(+a.slice(7),true)
+ if(a.startsWith('changelog-')){
+  const b=builds.find(row=>row.id===a.slice(10))
+  if(!b?.notes)return
+  notify('Opening '+b.notes.source+' in your browser…')
+  return core('changelog',b.id).catch(e=>notify(e.message))
+ }
+ if(a.startsWith('show-archive-')){
+  notify('Opening the backup folder…')
+  return core('show-archive',a.slice(13)).catch(e=>notify(e.message))
+ }
+ if(/^(archive|backup|restore|free)-/.test(a))return backupDialog(...a.split('-'))
  if(a==='transfer')return window.ktb?.downloadQueue?run('downloads'):transferDetail()
  if(a.startsWith('reveal-'))return core('reveal',a.slice(7)).catch(e=>notify(e.message))
  if(a.startsWith('register-'))return retryRegistration(a.slice(9))

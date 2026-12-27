@@ -196,6 +196,24 @@ module.exports=(win,protonPaths,transfers)=>{
     case 'open-radarnite':
      await shell.openExternal('https://github.com/Radarnite/radarnite-launcher/releases')
      return true
+    case 'changelog':{
+     const build=releases.get(arg)
+     const notes=build&&require('./changelogs.cjs').notesFor(build)
+     if(!notes||new URL(notes.url).protocol!=='https:')throw Error('No changelog is available for this release.')
+     await shell.openExternal(notes.url)
+     return true
+    }
+    case 'archive-info':{
+     if(!Array.isArray(arg)||arg.length>releases.size||!arg.every(id=>releases.has(id)))throw Error('Unknown build.')
+     const {archiveInfo}=require('./build-archive.cjs')
+     return await Promise.all(arg.map(id=>archiveInfo(root,id)))
+    }
+    case 'show-archive':{
+     const {paths,archiveInfo}=require('./build-archive.cjs')
+     if(!releases.has(arg)||!await archiveInfo(root,arg))throw Error('Backup missing. Check the Archives folder.')
+     shell.showItemInFolder(paths(root,arg).file)
+     return true
+    }
     case 'live-cloud':case 'live-store':
      await shell.openExternal(op==='live-cloud'?'https://www.xbox.com/play/games/fortnite/BT5P2X999VH2':'https://store.epicgames.com/p/fortnite')
      return true

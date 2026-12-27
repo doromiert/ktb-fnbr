@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The backend can outlive the launcher. Store the choice beside its accounts
-// and read it at ticket time, so changing modes never restarts a running game.
+// The backend can outlive the launcher. The LTM slot is shared by the lobby,
+// so its preference follows the backend, including when a guest is leading.
 const fs=require('node:fs/promises')
 const path=require('node:path')
 const {randomUUID}=require('node:crypto')
@@ -22,8 +22,9 @@ async function support(port){
   const res=await fetch('http://127.0.0.1:'+port+'/core/api/status',
    {redirect:'error',signal:AbortSignal.timeout(1500)})
   const status=res.ok?await res.json():null
-  if(status?.ktbPoiDuel!==true)return 'outdated'
-  return status.ktbPoiDuelServers>0?'ready':'waiting'
+  if(status?.ktbPoiDuelPlaylist!==45||!Number.isInteger(status.ktbPoiDuelBotServers))return 'outdated'
+  if(!status.ktbPoiDuelServers)return 'waiting'
+  return status.ktbPoiDuelBotServers>0?'ready':'pvpOnly'
  }catch(e){return e.cause?.code==='ECONNREFUSED'?'offline':'unavailable'}
 }
 
@@ -35,13 +36,13 @@ async function configure(root,local,settings,change){
  }
  const dir=dataDirectory(root,local,backend)
  if(!dir||!path.isAbsolute(dir))throw Error('POI Duel requires a local KTB backend with a known data folder.')
- const username=settings.PlayerName?.trim()
- if(!username)throw Error('Finish setting up your player name before choosing a mode.')
  const file=path.join(dir,'ktb-poi-duel.json')
  const read=()=>fs.readFile(file,'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return ''})
  const [original,backendState]=await Promise.all([read(),support(Number(backend.Port??5595))])
  const saved=original?JSON.parse(original):null
- const enabled=saved?.enabled===true&&String(saved.build)==='4019403'&&saved.username===username
+ // An explicit opt-out from the old Duos toggle still wins. A fresh backend
+ // needs no setup or file write for Duel to appear when a server is ready.
+ const enabled=!original||(saved?.enabled===true&&String(saved.build)==='4019403')
  const canHost=!!settings.Servers?.Enabled&&Number(settings.Servers.BattleRoyaleInstances)>0
  const result={enabled,backendState,canHost}
  if(change==null)return result
@@ -56,7 +57,7 @@ async function configure(root,local,settings,change){
  await fs.mkdir(dir,{recursive:true})
  const tmp=file+'.'+randomUUID()
  try{
-  await fs.writeFile(tmp,JSON.stringify({enabled:change.enabled,build:'4019403',username})+'\n',{flag:'wx',mode:0o600})
+  await fs.writeFile(tmp,JSON.stringify({enabled:change.enabled,build:'4019403'})+'\n',{flag:'wx',mode:0o600})
   if(await read()!==original)throw Error('Mode settings changed. Reload before saving.')
   await fs.rename(tmp,file)
  }finally{await fs.rm(tmp,{force:true})}

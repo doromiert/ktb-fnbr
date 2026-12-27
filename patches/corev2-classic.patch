@@ -7199,11 +7199,11 @@ index 4167bd3..a1ac5f9 100644
      return false;
  #endif
 diff --git a/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotManager.cpp b/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotManager.cpp
-index 9403cb1..b973e4f 100644
+index 9403cb1..9d98551 100644
 --- a/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotManager.cpp
 +++ b/FortniteGame/Source/FortniteGame/Private/Athena/AI/CoreAthenaBotManager.cpp
 @@ -63,6 +63,15 @@
- 
+
  #include <cfloat>
  #include <cmath>
 +#include "BotRoaming.h"
@@ -7216,7 +7216,7 @@ index 9403cb1..b973e4f 100644
 +#include <string_view>
 +#include <string>
  #include "Logging/LogMacros.h"
- 
+
  DEFINE_LOG_CATEGORY_STATIC(LogAthenaBots, Log, All);
 @@ -413,7 +422,26 @@ static const wchar_t* const BotNames[] = {
      L"S4nderling", L"D_u_n_l_i_n", L"St1nt_x", L"P_h_a_l_a_r", L"Cr4b_Plover", L"Pr4tincole", L"C0urser_99", L"Sk1mmer_x",
@@ -7243,13 +7243,13 @@ index 9403cb1..b973e4f 100644
 +{
 +    return Index < OrdinaryCount ? BotNames[Index] : FeaturedNames[Index - OrdinaryCount];
 +}
- 
+
  // A team set: each team once, in ascending order (the first is the lowest team).
  static void AddTeam(TArray<uint8_t>& Teams, uint8_t Team)
 @@ -445,14 +473,10 @@ static bool SameAccounts(const TArray<FString>& A, const TArray<FString>& B)
      return true;
  }
- 
+
 -// Bots spawned in the warmup (CoreV2 #256): one at a time, at most one every MinSpawnInterval seconds and MinSpawnFrames
 -// frames (a third of a second at the server's 30 Hz, longer when its frames run long). Each spawn is a controller, a
 -// pawn and its loadout's cosmetics loaded from the paks, a heavy frame: one bot a frame, as the warmup's last 20 s
@@ -7268,7 +7268,7 @@ index 9403cb1..b973e4f 100644
 @@ -510,6 +534,241 @@ static AFortPlayerStateAthena* AthenaStateOf(AController* Controller)
      return Controller ? Cast<AFortPlayerStateAthena>(reinterpret_cast<UObject*>(static_cast<APlayerState*>(Controller->PlayerState))) : nullptr;
  }
- 
+
 +#if WITH_SERVER_CODE
 +// The client does not send its front-end panel stack to other machines. Chapter 1
 +// does log the actual push/pop, including controller input and clicking Back.
@@ -7518,7 +7518,7 @@ index 9403cb1..b973e4f 100644
 @@ -824,10 +1084,43 @@ bool FCoreAthenaBotManager::IsNextLoadoutLoaded(float Now) const
      return LoadoutLoads.Num() > 0 && (LoadoutLoads[0].PendingLoads == 0 || Now - LoadoutLoads[0].StartTime >= LoadoutLoadTimeout);
  }
- 
+
 +// One manager per game process. Snapshot the KTB opt-in when the first
 +// participant arrives, not when the idle server was originally started.
 +// Cache only positive lookups. A removed bot can shift indices, so
@@ -7589,7 +7589,7 @@ index 9403cb1..b973e4f 100644
 +        NameOrder.Add(UseTheme ? Featured[Theme++] : Ordinary[Regular++]);
      }
  }
- 
+
 @@ -1125,7 +1430,7 @@ TArray<FString> FCoreAthenaBotManager::CandidateBotNames()
      TArray<FString> Names;
      for (int32_t Slot = 0; Slot < FMath::Min(NumBotNames, CheckedBotNames); ++Slot)
@@ -7615,21 +7615,44 @@ index 9403cb1..b973e4f 100644
      Building.InitialBuildDelay = FMath::Lerp(0.7f, 0.2f, T);
      Building.SamePieceBuildDelay = FMath::Lerp(0.5f, 0.15f, T);
      Building.SamePieceBuildDelayRandomDeviation = FMath::Lerp(0.15f, 0.05f, T);
-@@ -1219,12 +1524,24 @@ FCoreAthenaBotController* FCoreAthenaBotManager::FindBot(const UObject* PawnOrPl
+@@ -1193,6 +1498,22 @@ int32_t FCoreAthenaBotManager::GetAliveBotCount() const
+     return static_cast<int32_t>(Algo::CountIf(PlayerBots, [](const auto& Bot) { return Bot->IsInMatch(); }));
+ }
+
++bool FCoreAthenaBotManager::HasDuelOpponent(uint8_t PlayerTeam) const
++{
++    if (GetAliveBotCount() != 1)
++    {
++        return false;
++    }
++    for (const auto& Bot : PlayerBots)
++    {
++        if (Bot->IsAlive() && Bot->GetPawn() && !Bot->IsOnPlayersTeam() && Bot->GetTeam() != PlayerTeam)
++        {
++            return true;
++        }
++    }
++    return false;
++}
++
+ int32_t FCoreAthenaBotManager::GiveItemToBots(UFortItemDefinition* Definition, int32_t Count, bool bInfiniteAmmo)
+ {
+     int32_t Given = 0;
+@@ -1219,12 +1540,24 @@ FCoreAthenaBotController* FCoreAthenaBotManager::FindBot(const UObject* PawnOrPl
      {
          return nullptr;
      }
 -    for (const auto& Bot : PlayerBots)
 +    const auto Matches = [PawnOrPlayerState](const auto& Bot)
-     {
--        if (reinterpret_cast<const UObject*>(Bot->GetPawn()) == PawnOrPlayerState || reinterpret_cast<const UObject*>(Bot->GetPlayerState()) == PawnOrPlayerState
--            || reinterpret_cast<const UObject*>(Bot->GetController()) == PawnOrPlayerState)
++    {
 +        return reinterpret_cast<const UObject*>(Bot->GetPawn()) == PawnOrPlayerState
 +            || reinterpret_cast<const UObject*>(Bot->GetPlayerState()) == PawnOrPlayerState
 +            || reinterpret_cast<const UObject*>(Bot->GetController()) == PawnOrPlayerState;
 +    };
 +    if (BotCrowd::Active)
-+    {
+     {
+-        if (reinterpret_cast<const UObject*>(Bot->GetPawn()) == PawnOrPlayerState || reinterpret_cast<const UObject*>(Bot->GetPlayerState()) == PawnOrPlayerState
+-            || reinterpret_cast<const UObject*>(Bot->GetController()) == PawnOrPlayerState)
 +        const int32_t* Index = CrowdIndex.Find(PawnOrPlayerState);
 +        if (Index && *Index >= 0 && *Index < PlayerBots.Num() && Matches(PlayerBots[*Index]))
 +            return PlayerBots[*Index].Get();
@@ -7644,7 +7667,7 @@ index 9403cb1..b973e4f 100644
          }
      }
      return nullptr;
-@@ -1646,11 +1963,20 @@ TArray<uint8_t> FCoreAthenaBotManager::AliveTeams(bool bIncludeHumans) const
+@@ -1646,11 +1979,20 @@ TArray<uint8_t> FCoreAthenaBotManager::AliveTeams(bool bIncludeHumans) const
      // team's count (only a player the game doesn't bring back is taken out, RemoveFromAlivePlayers): a team whose bots
      // all wait to respawn isn't a team gone.
      TArray<uint8_t> Teams;
@@ -7666,7 +7689,17 @@ index 9403cb1..b973e4f 100644
          }
      }
      AFortGameModeAthena* Athena = GetGameMode();
-@@ -1907,6 +2233,8 @@ int32_t FCoreAthenaBotManager::MatchCapacity() const
+@@ -1901,12 +2243,18 @@ int32_t FCoreAthenaBotManager::MatchCapacity() const
+     // The playlist's own MaxPlayers, where the build has one (3.5 onwards): Playground's 4 teams of 4 take 4 players
+     // (CoreV2 #374: the beacon's 16 slots filled it with bots on teams of their own), every other playlist 100.
+     AFortGameModeAthena* Athena = GetGameMode();
++    if (DuelRadius > 0.0f)
++    {
++        return 2;
++    }
+     int32_t PlaylistMaxPlayers = 100;
+     AFortGameStateAthena* GameState = UFortPlaylist::HasMaxPlayers() && AFortGameStateAthena::HasCurrentPlaylist() ? AthenaGameStateOf(Athena) : nullptr;
+     if (const UFortPlaylistAthena* Playlist = GameState ? GameState->GetCurrentPlaylist() : nullptr; Playlist && Playlist->MaxPlayers > 0)
      {
          PlaylistMaxPlayers = FMath::Min(static_cast<int32_t>(Playlist->MaxPlayers), PlaylistMaxPlayers);
      }
@@ -7675,7 +7708,7 @@ index 9403cb1..b973e4f 100644
      const int32_t Slots = PlaylistTeams > 0 ? PlaylistTeams * PlaylistTeamSize : Athena ? Athena->GetMatchCapacity() : 0;
      return Slots > 0 ? FMath::Min(Slots, PlaylistMaxPlayers) : 0;
  }
-@@ -1931,6 +2259,11 @@ int32_t FCoreAthenaBotManager::WantedBotCount(int32_t PlayerTeamBots) const
+@@ -1931,6 +2279,11 @@ int32_t FCoreAthenaBotManager::WantedBotCount(int32_t PlayerTeamBots) const
      {
          return FMath::Clamp(FMath::Min(Settings.Count, Room), 0, 100);
      }
@@ -7687,16 +7720,16 @@ index 9403cb1..b973e4f 100644
      if (Room < Settings.Count && TeamSize > 1)
      {
          Room = Room / TeamSize * TeamSize;
-@@ -1944,7 +2277,7 @@ int32_t FCoreAthenaBotManager::WantedBotCount(int32_t PlayerTeamBots) const
- 
+@@ -1944,7 +2297,7 @@ int32_t FCoreAthenaBotManager::WantedBotCount(int32_t PlayerTeamBots) const
+
  uint16_t FCoreAthenaBotManager::SquadKeyOf(const FCoreAthenaBotController* Bot) const
  {
 -    return SquadKey(Bot->GetTeam(), HasSquadsInTeams() ? Bot->GetSquad() : 0);
 +    return SquadKey(Bot->GetTeam(), HasSquadsInTeams() || BotCrowd::Active ? Bot->GetSquad() : 0);
  }
- 
+
  void FCoreAthenaBotManager::PlayerTeamSlots(TMap<uint16_t, int32_t>& OutSlots) const
-@@ -2039,6 +2372,11 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
+@@ -2039,6 +2392,11 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
          }
          return;
      }
@@ -7708,7 +7741,7 @@ index 9403cb1..b973e4f 100644
      TMap<uint16_t, int32_t> TeamSlots;
      PlayerTeamSlots(TeamSlots);
      int32_t TeamBots = 0;
-@@ -2050,7 +2388,7 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
+@@ -2050,7 +2408,7 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
      if (Wanted != LastLoggedWanted || TeamBots != LastLoggedTeamBots)
      {
          AFortGameModeAthena* Athena = GetGameMode();
@@ -7717,7 +7750,7 @@ index 9403cb1..b973e4f 100644
              Athena ? MatchCapacity() - Athena->GetNumConnectedPlayers() : 0, MatchCapacity(), Athena ? Athena->GetNumConnectedPlayers() : 0,
              *(Settings.bFillPlayerTeams ? FString::Printf(L", and %d in the empty places of %d players' teams", TeamBots, TeamSlots.Num()) : FString()));
          LastLoggedWanted = Wanted;
-@@ -2075,6 +2413,19 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
+@@ -2075,6 +2433,19 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
          const bool bBotMatch = Configuration::Get().bBotMatch;
          if (bBotMatch || HasHumanSpawned())
          {
@@ -7737,7 +7770,7 @@ index 9403cb1..b973e4f 100644
              if (Humans > LastHumanCount && !bBotMatch)
              {
                  // Another player joined: a few bots with them, the next one now and the others at the quickest rate.
-@@ -2091,15 +2442,16 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
+@@ -2091,15 +2462,16 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
                  // Spread evenly over the time left to 20 s before the bus (the warmup's countdown); with no countdown
                  // yet, or past that point, at the quickest rate.
                  const float TimeLeft = EndTime > 0.0f ? EndTime - SpawnDoneBeforeBus - Now : 0.0f;
@@ -7758,7 +7791,7 @@ index 9403cb1..b973e4f 100644
                              TEXT("(a longer warmup on the admin panel's Matchmaking tab brings them all)"), Fit, Missing, MinSpawnInterval, Missing - Fit);
                      }
                  }
-@@ -2109,7 +2461,7 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
+@@ -2109,7 +2481,7 @@ void FCoreAthenaBotManager::TickWarmup(float Now)
                  LastSpawnTime = Now;
                  FramesSinceSpawn = 0;
                  JoinBotsLeft = FMath::Max(JoinBotsLeft - 1, 0);
@@ -7767,7 +7800,7 @@ index 9403cb1..b973e4f 100644
              }
          }
      }
-@@ -2210,7 +2562,10 @@ void FCoreAthenaBotManager::RemoveSurplusBots(int32_t Wanted, const TMap<uint16_
+@@ -2210,7 +2582,10 @@ void FCoreAthenaBotManager::RemoveSurplusBots(int32_t Wanted, const TMap<uint16_
      {
          OnTeams.FindOrAdd(SquadKeyOf(Bot.Get())) += Bot->IsAlive() && Bot->IsOnPlayersTeam() ? 1 : 0;
      }
@@ -7779,7 +7812,7 @@ index 9403cb1..b973e4f 100644
      for (const TPair<uint16_t, int32_t>& OnTeam : OnTeams)
      {
          const int32_t* Slot = TeamSlots.Find(OnTeam.Key);
-@@ -2249,7 +2604,7 @@ void FCoreAthenaBotManager::RemoveSurplusBots(int32_t Wanted, const TMap<uint16_
+@@ -2249,7 +2624,7 @@ void FCoreAthenaBotManager::RemoveSurplusBots(int32_t Wanted, const TMap<uint16_
          }
          else if (Bot->IsAlive())
          {
@@ -7788,7 +7821,7 @@ index 9403cb1..b973e4f 100644
              KeptOwn += bKeep ? 1 : 0;
          }
          if (bKeep)
-@@ -2283,6 +2638,18 @@ bool FCoreAthenaBotManager::GetNextBotTeamAndSquadId(uint8_t& OutTeam, uint8_t&
+@@ -2283,6 +2658,18 @@ bool FCoreAthenaBotManager::GetNextBotTeamAndSquadId(uint8_t& OutTeam, uint8_t&
      if (!HasSquadsInTeams())
      {
          const TArray<uint8_t> Humans = HumanTeams();
@@ -7807,7 +7840,7 @@ index 9403cb1..b973e4f 100644
          for (int32_t Index = NumTeams - 1; Index >= 0; --Index)
          {
              const uint8_t Team = static_cast<uint8_t>(FirstTeam + Index);
-@@ -2409,6 +2776,14 @@ void FCoreAthenaBotManager::PlaceBotOnTeam(FCoreAthenaBotController* Bot)
+@@ -2409,6 +2796,14 @@ void FCoreAthenaBotManager::PlaceBotOnTeam(FCoreAthenaBotController* Bot)
          return;
      }
      const uint8_t Team = Bot->GetTeam();
@@ -7822,7 +7855,7 @@ index 9403cb1..b973e4f 100644
      if (Finder::ResolveTeamChangeLive())
      {
          // The team in a whole register: the game compares all of edx with Spectator (3.2 0xB526C0, "cmp r14d, 67h").
-@@ -2571,7 +2946,7 @@ bool FCoreAthenaBotManager::RegisterBot(float Now, uint8_t Team, uint8_t Squad,
+@@ -2571,7 +2966,7 @@ bool FCoreAthenaBotManager::RegisterBot(float Now, uint8_t Team, uint8_t Squad,
      FString Name;
      for (int32_t Tries = 0; Tries < NumBotNames && Name.IsEmpty(); ++Tries, ++NextNameSlot)
      {
@@ -7831,7 +7864,7 @@ index 9403cb1..b973e4f 100644
          FString Candidate = NextNameSlot < NumBotNames ? FString(BaseName) : FString::Printf(L"%s%d", BaseName, NextNameSlot / NumBotNames + 1);
          if (!TakenBotNames.Contains(Candidate) && !InUse.Contains(Candidate))
          {
-@@ -2580,7 +2955,7 @@ bool FCoreAthenaBotManager::RegisterBot(float Now, uint8_t Team, uint8_t Squad,
+@@ -2580,7 +2975,7 @@ bool FCoreAthenaBotManager::RegisterBot(float Now, uint8_t Team, uint8_t Squad,
      }
      if (Name.IsEmpty())
      {
@@ -7840,7 +7873,33 @@ index 9403cb1..b973e4f 100644
      }
      Bot->AssignDisplayName(Name);
      PlaceBotOnTeam(Bot.Get());
-@@ -2716,7 +3091,7 @@ void FCoreAthenaBotManager::OnAircraftPhaseStarted(float Now)
+@@ -2683,6 +3078,11 @@ void FCoreAthenaBotManager::OnAircraftPhaseStarted(float Now)
+         DropStart = Aircraft->DropStartTime;
+         DropEnd = Aircraft->DropEndTime;
+     }
++    if (DuelRadius > 0.0f && (!Aircraft || !AFortAthenaAircraft::HasDropTimes() || Aircraft->DropEndTime <= Aircraft->DropStartTime))
++    {
++        DropStart = Now + 2.0f;
++        DropEnd = Now + 10.0f;
++    }
+     DropStartTime = DropStart;
+     DropEndTime = DropEnd;
+     CurrentAircraft = FWeakObjectPtr(reinterpret_cast<UObject*>(Aircraft));
+@@ -2699,6 +3099,13 @@ void FCoreAthenaBotManager::OnAircraftPhaseStarted(float Now)
+             // A bot on a player's team waits for its player (UpdatePlayerTeamBots), else goes at the drop zone's end.
+             const float T = Bot->IsOnPlayersTeam() && HasAlivePlayerOnTeam(Athena, Bot->GetTeam(), HasSquadsInTeams() ? Bot->GetSquad() : 0) ? 1.0f : FMath::Pow(FMath::FRand(), 1.4f);
+             Bot->EnterAircraft(AircraftOfTeam(GameState, Bot->GetTeam(), Aircraft), DropStart + 1.0f + (DropEnd - DropStart - 3.0f) * T, DropEnd - 1.0f);
++            if (DuelRadius > 0.0f)
++            {
++                // The short route crosses the chosen POI at the midpoint. The usual drop
++                // planner may choose any reachable town, including one outside the ring.
++                Bot->SetLandingSpot(DuelCenter, DuelRadius * 0.75f, (DropStart + DropEnd) * 0.5f);
++                bLandingAssigned = true;
++            }
+         }
+     }
+     BotsAtStart = GetAliveBotCount();
+@@ -2716,14 +3123,17 @@ void FCoreAthenaBotManager::OnAircraftPhaseStarted(float Now)
      if (bLoggedSpawnStart && BotsAtStart < LastWantedTotal)
      {
          // Paced spawning (#256): the warmup ran out before every bot was in, and the rest don't come in a burst.
@@ -7849,7 +7908,18 @@ index 9403cb1..b973e4f 100644
              LastWantedTotal - BotsAtStart, LastWantedTotal, MinSpawnInterval);
      }
      if (BotsAtStart > 0)
-@@ -2852,6 +3227,7 @@ int32_t FCoreAthenaBotManager::FindNextBestPOI(const FVector& From, const TArray
+     {
+         RefreshLoot(Now);
+         GatherContainers();
+-        GatherLandingSpots();
++        if (DuelRadius <= 0.0f)
++        {
++            GatherLandingSpots();
++        }
+         if (!bNavigationTried)
+         {
+             bNavigationTried = true;
+@@ -2852,6 +3262,7 @@ int32_t FCoreAthenaBotManager::FindNextBestPOI(const FVector& From, const TArray
      FVector ZoneCenter;
      float ZoneRadius = 0.0f;
      const bool bHasZone = GetSafeZone(ZoneCenter, ZoneRadius);
@@ -7857,7 +7927,7 @@ index 9403cb1..b973e4f 100644
      int32_t Best = -1;
      float BestScore = 0.0f;
      for (int32_t Index = 0; Index < LandingSpots.Num(); ++Index)
-@@ -2897,7 +3273,7 @@ int32_t FCoreAthenaBotManager::FindNextBestPOI(const FVector& From, const TArray
+@@ -2897,7 +3308,7 @@ int32_t FCoreAthenaBotManager::FindNextBestPOI(const FVector& From, const TArray
          // The nearest come first (a big named location 300 m off outscored the chests next door): the weight falls with
          // the square of the distance in 100 m.
          const float Hundreds = Distance / 10000.0f;
@@ -7866,7 +7936,7 @@ index 9403cb1..b973e4f 100644
          if (Score > BestScore)
          {
              BestScore = Score;
-@@ -3414,7 +3790,7 @@ void FCoreAthenaBotManager::RemoveFromAliveBots(FCoreAthenaBotController* Bot, A
+@@ -3414,7 +3825,7 @@ void FCoreAthenaBotManager::RemoveFromAliveBots(FCoreAthenaBotController* Bot, A
      // A player's team is out once its players are out too (Core's death handler left its place to its bots then); in a
      // large team game any of the team's players. A teammate waiting to respawn keeps it in, as in AliveTeams (#432).
      const bool bPlayersTeam = Bot->IsOnPlayersTeam() || (HasSquadsInTeams() && HumanTeams().Contains(Bot->GetTeam()));
@@ -7875,7 +7945,7 @@ index 9403cb1..b973e4f 100644
          && !(bPlayersTeam && HasAlivePlayerOnTeam(Athena, Bot->GetTeam()));
      Bot->OnPossesedPawnDied(KillerState);
      // The killer earned the kill, a player or a bot of another team, once the bus has left: the game state's mutators
-@@ -3426,7 +3802,8 @@ void FCoreAthenaBotManager::RemoveFromAliveBots(FCoreAthenaBotController* Bot, A
+@@ -3426,7 +3837,8 @@ void FCoreAthenaBotManager::RemoveFromAliveBots(FCoreAthenaBotController* Bot, A
      const uint8_t DeathCause = State && AFortPlayerStateAthena::HasEliminator() && AFortPlayerStateAthena::HasToDeathCause() ? static_cast<uint8_t>(State->DeathInfo.DeathCause) : EDeathCause::GetUnspecified();
      const bool bEnvironmentDeath = DeathCause == EDeathCause::GetOutsideSafeZone() || DeathCause == EDeathCause::GetFallDamage();
      if (GameState && bAircraftStarted && State && KillerState && KillerState != State && !bEnvironmentDeath
@@ -7885,7 +7955,7 @@ index 9403cb1..b973e4f 100644
      {
          GameState->OnPostEarnedKill(KillerState);
          AFortPlayerControllerAthena::SendEarnedEliminationEvent(KillerState, Bot->GetPawn());
-@@ -3441,7 +3818,7 @@ void FCoreAthenaBotManager::RemoveFromAliveBots(FCoreAthenaBotController* Bot, A
+@@ -3441,7 +3853,7 @@ void FCoreAthenaBotManager::RemoveFromAliveBots(FCoreAthenaBotController* Bot, A
      {
          for (const auto& Member : PlayerBots)
          {
@@ -7894,7 +7964,7 @@ index 9403cb1..b973e4f 100644
              if (MemberState)
              {
                  MemberState->Place = TeamsBefore;
-@@ -3698,7 +4075,7 @@ bool FCoreAthenaBotManager::HasStandingTeammate(const FCoreAthenaBotController*
+@@ -3698,7 +4110,7 @@ bool FCoreAthenaBotManager::HasStandingTeammate(const FCoreAthenaBotController*
      const auto Standing = [](AFortPawn* Pawn) { return Pawn && !Pawn->bIsDBNO && !Pawn->IsDead(); };
      for (const auto& Other : PlayerBots)
      {
@@ -8021,7 +8091,7 @@ index 97ea2fd..b54dfe5 100644
      int32_t NextBuildPiece = 0;
      float LastBuildTime = 0.0f;
 diff --git a/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp b/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
-index 24e2f96..ee9214b 100644
+index 24e2f96..d0ca07d 100644
 --- a/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
 +++ b/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
 @@ -11,6 +11,7 @@
@@ -8041,13 +8111,14 @@ index 24e2f96..ee9214b 100644
  #include "Engine/EngineTypes.h"
  #include "Engine/NetConnection.h"
  #include "Engine/NetDriver.h"
-@@ -1793,6 +1796,19 @@ namespace
+@@ -1793,6 +1796,28 @@ namespace
          FTimerHandle SessionRoomTimer;
          // -CoreBotMatch with Epic's own bots (testing only): the bus start just before the warmup's countdown ends.
          FTimerHandle BotMatchAircraftTimer;
 +
 +        // Selected by the assigned match's warmup reply. Like the reservation, it dies with this world.
 +        bool bPoiDuel = false;
++        bool bDuelBot = false;
 +        bool bAwaitingDuelAnswer = false;
 +        bool bDuelServerSeen = false;
 +        int32_t DuelRegistrationTries = 0;
@@ -8056,12 +8127,20 @@ index 24e2f96..ee9214b 100644
 +        bool bPoiPrepared = false;
 +        bool bPoiReady = false;
 +        FVector PoiCenter;
++        float PoiRadius = 0.0f;
++        int32_t PoiSegments = 0;
++        int32_t PoiStormPhase = -1;
++        float PoiShrinkStart = 0.0f;
++        float PoiShrinkFinish = 0.0f;
++        FWeakObjectPtr PoiPlaylist;
++        uint8_t PoiPreviousStartUp = 0;
++        FTimerHandle PoiStormTimer;
 +        float NextPoiAttempt = 0.0f;
 +        FTimerHandle PoiTimer;
      };
  }
 
-@@ -2062,6 +2078,7 @@ static FString ReportedPlaylist(AFortGameModeAthena* GameMode)
+@@ -2062,6 +2087,7 @@ static FString ReportedPlaylist(AFortGameModeAthena* GameMode)
      return FString::Printf(TEXT(",\"playlistId\":%d%s"), FMath::Max(PlaylistId, 0), Name.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(",\"playlistName\":\"%s\""), *Name));
  }
 
@@ -8069,21 +8148,22 @@ index 24e2f96..ee9214b 100644
  static void WarmupAnswered(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Watch);
 
  static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Watch, const FString& Phase, const TArray<FString>& AccountIds, float SecondsLeft,
-@@ -2098,6 +2115,8 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
+@@ -2098,6 +2124,9 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
          const bool bLateJoin = bAnswered && BackendRequest::JsonField(Body, L"lateJoin").Equals(TEXT("true"));
          const bool bOpen = bAnswered && BackendRequest::JsonField(Body, L"open").Equals(TEXT("true"));
          const int32_t MaxPlayers = bAnswered ? FMath::Clamp(FCString::Atoi(*BackendRequest::JsonField(Body, L"maxPlayers")), 0, 1000) : 0;
 +        const bool bDuelServerSeen = bAnswered && BackendRequest::JsonField(Body, L"ktbServerSeen").Equals(TEXT("true"));
 +        const bool bPoiDuel = MaxPlayers == 2 && BackendRequest::JsonField(Body, L"ktbPoiDuel").Equals(TEXT("true"));
++        const bool bDuelBot = bPoiDuel && BackendRequest::JsonField(Body, L"ktbPoiDuelBot").Equals(TEXT("true"));
          TArray<TArray<FString>> Parties = bAnswered ? JsonParties(Body) : TArray<TArray<FString>>();
          FCoreAthenaBotSettings BotSettings;
          // A mode the admin panel has the bots off in gets none, whatever the bots block (Core-Backend #352; the backend
-@@ -2116,9 +2135,20 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
+@@ -2116,9 +2145,23 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
          const int32_t MegaStormPercent = !StormPercent.IsEmpty() && StormPercent[0] >= L'0' && StormPercent[0] <= L'9'
              ? FMath::Clamp(FCString::Atoi(*StormPercent), 0, 100) : -1;
          GameThread::Enqueue([Watch, AccountIds, Status, bAnswered, WarmupSeconds, bLateJoin, bOpen, MaxPlayers, Parties = MoveTemp(Parties), bBots, BotSettings, NoFill = MoveTemp(NoFill),
 -            MegaStormPercent, bMatchPlaylist, bModeOff, BotsModeOff = MoveTemp(BotsModeOff), bTakenBotNames, TakenBotNames = MoveTemp(TakenBotNames)]() mutable
-+            MegaStormPercent, bPoiDuel, bDuelServerSeen, bMatchPlaylist, bModeOff, BotsModeOff = MoveTemp(BotsModeOff), bTakenBotNames, TakenBotNames = MoveTemp(TakenBotNames)]() mutable
++            MegaStormPercent, bPoiDuel, bDuelBot, bDuelServerSeen, bMatchPlaylist, bModeOff, BotsModeOff = MoveTemp(BotsModeOff), bTakenBotNames, TakenBotNames = MoveTemp(TakenBotNames)]() mutable
          {
              Watch->bAsking = false;
 +            AFortGameModeAthena* GameMode = static_cast<AFortGameModeAthena*>(Watch->GameMode.Get());
@@ -8096,20 +8176,29 @@ index 24e2f96..ee9214b 100644
 +            {
 +                AFortGameStateAthena* State = AthenaGameStateOf(GameMode);
 +                Watch->bPoiDuel = State && State->GamePhase <= EAthenaGamePhase::GetWarmup();
++                // Only the reservation chooses the opponent. A slow or disconnected
++                // party member must never turn a private PvP match into a bot match.
++                Watch->bDuelBot = Watch->bPoiDuel && bDuelBot;
 +            }
              if (bModeOff && !Watch->bLoggedBotsModeOff)
              {
                  Watch->bLoggedBotsModeOff = true;
-@@ -2128,7 +2158,7 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
+@@ -2128,7 +2171,13 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
              {
                  if (FCoreAthenaBotManager* BotManager = FCoreAthenaBotManager::Get())
                  {
 -                    BotManager->SetSettings(bBots, BotSettings, bMatchPlaylist);
-+                    BotManager->SetSettings(bBots && !Watch->bPoiDuel && !Watch->bAwaitingDuelAnswer, BotSettings, bMatchPlaylist);
++                    if (Watch->bDuelBot)
++                    {
++                        BotSettings.Count = 1;
++                        BotSettings.bFillPlayerTeams = false;
++                    }
++                    const bool bEnabled = Watch->bPoiDuel ? Watch->bDuelBot : bBots && !Watch->bAwaitingDuelAnswer;
++                    BotManager->SetSettings(bEnabled, BotSettings, bMatchPlaylist);
                      // The players this report named: their fill choice is in this answer (CoreV2 #330).
                      BotManager->SetFillAnswered(AccountIds);
                      if (bTakenBotNames)
-@@ -2146,8 +2176,8 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
+@@ -2146,8 +2195,8 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
              {
                  Watch->WarmupSeconds = WarmupSeconds;
                  Watch->bAnswered = true;
@@ -8120,7 +8209,7 @@ index 24e2f96..ee9214b 100644
                  Watch->MaxPlayers = MaxPlayers;
                  Watch->Parties = MoveTemp(Parties);
                  Watch->NoFill.Empty();
-@@ -2155,7 +2185,7 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
+@@ -2155,7 +2204,7 @@ static void ReportWarmup(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>& Wa
                  {
                      Watch->NoFill.Add(Id);
                  }
@@ -8129,7 +8218,7 @@ index 24e2f96..ee9214b 100644
              }
              WarmupAnswered(Watch);
          });
-@@ -2632,6 +2662,214 @@ static TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe> WarmupOf(const AFortGameMod
+@@ -2632,6 +2681,335 @@ static TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe> WarmupOf(const AFortGameMod
      return Warmup && Warmup->GameMode.Get() == GameMode ? Warmup : nullptr;
  }
 
@@ -8185,6 +8274,17 @@ index 24e2f96..ee9214b 100644
 +    const FBox Bounds = Place->GetShapeBox();
 +    const FVector Extent = Bounds.GetExtent();
 +    const float Radius = FMath::Sqrt(Extent.X * Extent.X + Extent.Y * Extent.Y) + 500.0f;
++    if (Watch.bDuelBot)
++    {
++        FCoreAthenaBotManager* Bots = FCoreAthenaBotManager::Get();
++        if (!Bots)
++        {
++            return false;
++        }
++        Bots->SetDuelDrop(Bounds.GetCenter(), Radius);
++    }
++    Watch.PoiRadius = Radius;
++    Watch.PoiSegments = Zones.Num() - 1;
 +    Watch.PoiCenter = Bounds.GetCenter();
 +    Watch.PoiCenter.Z = Map->GetTransform().GetLocation().Z;
 +
@@ -8206,6 +8306,18 @@ index 24e2f96..ee9214b 100644
 +        GameMode->bFlightPathInitialized = true;
 +    }
 +
++    // 3.6's StartsWithAirCraft creates the replicated, paused preview on the bus.
++    // The playlist is shared. Restore the original mode when the preview finishes.
++    if (AFortGameStateAthena::HasCurrentPlaylist() && UFortPlaylistAthena::HasSafeZoneStartUp())
++    {
++        if (UFortPlaylistAthena* Playlist = GameState->GetCurrentPlaylist())
++        {
++            Watch.PoiPlaylist = Playlist;
++            Watch.PoiPreviousStartUp = Playlist->SafeZoneStartUp;
++            Playlist->SafeZoneStartUp = 2;
++        }
++    }
++
 +    // Phase zero is the *current* ring, not the first target. Give players time for the
 +    // drop and looting and then close concentrically. Preserve the native final zero and damage.
 +    SetDuelValue(Map->SafeZoneStartDelay, 2.0f);
@@ -8225,12 +8337,32 @@ index 24e2f96..ee9214b 100644
 +    return true;
 +}
 +
-+// 3.6 does not broadcast OnSafeZoneUpdated. Its game step changes do run after a new
-+// circle is built. Pin both ends of the live interpolation as well as any future centers.
-+static void CenterPoiDuel(AFortGameModeAthena* GameMode, const FWarmupWatch& Watch)
++static void RestorePoiPlaylist(FWarmupWatch& Watch)
 +{
-+    if (!Watch.bPoiPrepared)
++    if (UFortPlaylistAthena* Playlist = static_cast<UFortPlaylistAthena*>(Watch.PoiPlaylist.Get()))
 +    {
++        if (Playlist->SafeZoneStartUp == 2)
++        {
++            Playlist->SafeZoneStartUp = Watch.PoiPreviousStartUp;
++        }
++    }
++    Watch.PoiPlaylist.Reset();
++}
++
++// 3.6 still copies Solo's cached 1850 -> 800 m radii and 200 + 180 s times to the
++// indicator even when the map definitions are already POI-sized. Both player damage
++// and the map must agree with the live interpolation, including its initial radius.
++static void CenterPoiDuel(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
++{
++    AFortGameStateAthena* State = Watch.bPoiPrepared && !Watch.bDuelExpired ? AthenaGameStateOf(GameMode) : nullptr;
++    if (!State || !GameMode->GetWorld())
++    {
++        return;
++    }
++    const uint8_t Phase = State->GamePhase;
++    if (Phase > EAthenaGamePhase::GetSafeZones())
++    {
++        RestorePoiPlaylist(Watch);
 +        return;
 +    }
 +    if (AFortGameModeAthena::HasSafeZoneLocations())
@@ -8240,19 +8372,96 @@ index 24e2f96..ee9214b 100644
 +            Center = Watch.PoiCenter;
 +        }
 +    }
-+    if (AFortSafeZoneIndicator* Indicator = GameMode->SafeZoneIndicator)
++    AFortSafeZoneIndicator* Live = GameMode->SafeZoneIndicator;
++    AFortSafeZoneIndicator* Replicated = AFortGameStateAthena::HasSafeZoneIndicator() ? static_cast<AFortSafeZoneIndicator*>(State->SafeZoneIndicator) : Live;
++    AFortSafeZoneIndicator* Zone = Live ? Live : Replicated;
++    if (!Zone || Phase < EAthenaGamePhase::GetAircraft())
 +    {
++        return;
++    }
++    const float Now = GameMode->GetWorld()->GetTimeSeconds();
++    const int32_t NativePhase = GameMode->SafeZonePhase;
++    const bool bPreview = Phase == EAthenaGamePhase::GetAircraft() || NativePhase <= 0 ||
++        (AFortSafeZoneIndicator::HasPausedForPreview() && Zone->bPausedForPreview);
++    const int32_t Index = bPreview ? 0 : FMath::Min(NativePhase, Watch.PoiSegments);
++    const float Last = Watch.PoiRadius * (1.0f - static_cast<float>(FMath::Max(Index - 1, 0)) / Watch.PoiSegments);
++    const float Next = Watch.PoiRadius * (1.0f - static_cast<float>(Index) / Watch.PoiSegments);
++    const bool bNewPhase = Watch.PoiStormPhase != Index;
++    if (bNewPhase)
++    {
++        Watch.PoiStormPhase = Index;
++        if (!bPreview)
++        {
++            RestorePoiPlaylist(Watch);
++            Watch.PoiShrinkStart = Now + (Index == 1 ? 75.0f : 8.0f);
++            Watch.PoiShrinkFinish = Watch.PoiShrinkStart + 12.0f;
++        }
++        UE_LOG(LogFortGameModeAthena, Log, TEXT("KTB POI Duel: storm %s %d, %.0f to %.0f m"),
++            bPreview ? L"preview" : L"phase", Index, Last / 100.0f, Next / 100.0f);
++    }
++
++    const auto Apply = [&](AFortSafeZoneIndicator* Indicator)
++    {
++        if (!Indicator)
++        {
++            return;
++        }
++        const bool bTimes = !bPreview && AFortSafeZoneIndicator::HasShrinkTimes();
++        // LastCenter is optional. Its setter is a no-op on builds without it,
++        // where comparing its default value would force a net update every poll.
 +        Indicator->LastCenter = Watch.PoiCenter;
++        const float Current = Indicator->Radius;
++        // Don't restart a running shrink when the timer step changes. Only repair
++        // new or overwritten values, using the original world-time deadlines.
++        if (!bNewPhase && Indicator->LastRadius == Last && Indicator->NextRadius == Next &&
++            Current <= Last + 1.0f && Current >= Next - 1.0f &&
++            FVector::DistSquared(Indicator->NextCenter, Watch.PoiCenter) < 1.0f &&
++            (!bTimes || (Indicator->SafeZoneStartShrinkTime == Watch.PoiShrinkStart &&
++                         Indicator->SafeZoneFinishShrinkTime == Watch.PoiShrinkFinish)))
++        {
++            return;
++        }
 +        Indicator->NextCenter = Watch.PoiCenter;
++        Indicator->LastRadius = Last;
++        Indicator->NextRadius = Next;
++        const float Alpha = bTimes ? FMath::Clamp((Now - Watch.PoiShrinkStart) / 12.0f, 0.0f, 1.0f) : 0.0f;
++        Indicator->Radius = Last + (Next - Last) * Alpha;
++        if (bTimes)
++        {
++            Indicator->SafeZoneStartShrinkTime = Watch.PoiShrinkStart;
++            Indicator->SafeZoneFinishShrinkTime = Watch.PoiShrinkFinish;
++        }
 +        Indicator->ForceNetUpdate();
++    };
++    Apply(Live);
++    if (Replicated != Live)
++    {
++        Apply(Replicated);
 +    }
 +}
 +
-+// A socket can connect while the second player is still loading. Require two human
-+// controllers with pawns on opposing teams. A fill bot must never qualify as a human.
-+static bool PoiDuelReady(AFortGameStateAthena* GameState)
++// 3.6 has no OnSafeZoneUpdated and can finish constructing a circle after the
++// step notification. Recheck on the game thread while this Duel is in progress.
++static void CheckPoiDuelStorm(AFortGameModeAthena* GameMode)
 +{
-+    if (FCoreAthenaBotManager* Bots = FCoreAthenaBotManager::Get(); Bots && Bots->HasAliveBots())
++    const auto Watch = WarmupOf(GameMode);
++    AFortGameStateAthena* State = Watch && Watch->bPoiPrepared && !Watch->bDuelExpired ? AthenaGameStateOf(GameMode) : nullptr;
++    if (!State)
++    {
++        return;
++    }
++    CenterPoiDuel(GameMode, *Watch);
++    if (State->GamePhase == EAthenaGamePhase::GetAircraft() || State->GamePhase == EAthenaGamePhase::GetSafeZones())
++    {
++        SetGameModeTimer(GameMode, Watch->PoiStormTimer, 0.2f, &CheckPoiDuelStorm);
++    }
++}
++
++// Wait for the reserved roster to spawn on distinct teams before starting the countdown.
++static bool PoiDuelReady(AFortGameStateAthena* GameState, bool bDuelBot)
++{
++    FCoreAthenaBotManager* Bots = FCoreAthenaBotManager::Get();
++    if (!bDuelBot && Bots && Bots->HasAliveBots())
 +    {
 +        return false;
 +    }
@@ -8274,7 +8483,7 @@ index 24e2f96..ee9214b 100644
 +        FirstTeam = Team;
 +        ++Humans;
 +    }
-+    return Humans == 2;
++    return bDuelBot ? Humans == 1 && Bots && Bots->HasDuelOpponent(static_cast<uint8_t>(FirstTeam)) : Humans == 2;
 +}
 +
 +// Keep this check independent of the next HTTP answer. A slow client or a disconnect
@@ -8304,12 +8513,13 @@ index 24e2f96..ee9214b 100644
 +    }
 +    if (AFortGameStateAthena::HasWarmupCountdown() && GameState->WarmupCountdownEndTime >= 0.0f)
 +    {
-+        const bool bReady = Watch->bPoiPrepared && PoiDuelReady(GameState);
++        const bool bReady = Watch->bPoiPrepared && PoiDuelReady(GameState, Watch->bDuelBot);
 +        if (!bReady && Now >= Watch->DuelWaitUntil)
 +        {
 +            // A player left or the map could not prepare. Never keep a lone player on the
 +            // island indefinitely. Use the same frontend return as the game's other modes.
 +            Watch->bDuelExpired = true;
++            RestorePoiPlaylist(*Watch);
 +            UE_LOG(LogFortGameModeAthena, Warning, TEXT("KTB POI Duel: incomplete warmup, returning to the lobby"));
 +            if (UFunction* Return = AFortPlayerController::FindStaticFunction_ReturnToMainMenu())
 +            {
@@ -8344,7 +8554,7 @@ index 24e2f96..ee9214b 100644
  // KeepSessionRoom keeps the room the game gave the game session. The game gives it when it creates its online
  // session, a few seconds after the world's start (3.3: MaxPlayers 4, the config's, at FinishWorldInitialization and
  // 100 some 8 s later), and the match assignment lowers it to the players it reserved, which can come right after
-@@ -2698,6 +2936,29 @@ static void UpdateWarmup(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
+@@ -2698,6 +3076,29 @@ static void UpdateWarmup(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
      const uint8_t Phase = GameState->GamePhase;
      const bool bWarmup = Phase == EAthenaGamePhase::GetWarmup();
 
@@ -8362,19 +8572,19 @@ index 24e2f96..ee9214b 100644
 +        }
 +        if (AFortGameModeAthena::HasWarmupRequiredPlayerCount())
 +        {
-+            GameMode->WarmupRequiredPlayerCount = 2;
++            GameMode->WarmupRequiredPlayerCount = Watch.bDuelBot ? 1 : 2;
 +        }
 +        if (bWarmup && !Watch.PoiTimer.IsValid())
 +        {
 +            CheckPoiDuelWarmup(GameMode);
 +        }
-+        CenterPoiDuel(GameMode, Watch);
++        CheckPoiDuelStorm(GameMode);
 +        return;
 +    }
      KeepSessionRoom(GameMode, Watch, Phase);
      if (Phase <= EAthenaGamePhase::GetWarmup())
      {
-@@ -2775,7 +3036,49 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
+@@ -2775,7 +3176,49 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
              }
          }
      }
@@ -8384,7 +8594,7 @@ index 24e2f96..ee9214b 100644
 +    FString Playlist = ReportedPlaylist(GameMode);
 +    if (Packed::Changelist() == 4019403)
 +    {
-+        Playlist += TEXT(",\"ktbPoiDuelCapable\":true");
++        Playlist += TEXT(",\"ktbPoiDuelCapable\":true,\"ktbPoiDuelBotCapable\":true");
 +        UGameInstance* Instance = static_cast<UGameInstance*>(World->OwningGameInstance);
 +        const auto Session = Instance ? Instance->GetGameSessionId() : TSharedPtr<const FUniqueNetId>();
 +        if (Session.IsValid() && Session->IsValid())
@@ -8425,7 +8635,7 @@ index 24e2f96..ee9214b 100644
  }
 
  // The match's playlist is in: its mode's settings are asked for at once (a report that is out was made without it, so
-@@ -2877,7 +3180,10 @@ static void WarmupAnswered(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>&
+@@ -2877,7 +3320,10 @@ static void WarmupAnswered(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>&
          return;
      }
      const bool bWarmup = GameState->GamePhase == EAthenaGamePhase::GetWarmup();
@@ -8437,15 +8647,29 @@ index 24e2f96..ee9214b 100644
  }
 
  // Testing only (-CoreBotMatch, a headless bots-only match) with Epic's own bots: at the countdown's end
-@@ -4335,6 +4641,19 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
+@@ -2959,6 +3405,10 @@ void AFortGameModeAthena::StartWarmupReports()
+     // matchmakingservice/warmup) from its world's start and sets the warmup's length; with late joining on it opens
+     // its match during the warmup, reports its players and time left every second so the backend sends it the parties
+     // that queue, and gives each of them a team.
++    if (Warmup && Warmup->bPoiPrepared)
++    {
++        RestorePoiPlaylist(*Warmup);
++    }
+     Warmup = MakeShared<FWarmupWatch, ESPMode::ThreadSafe>();
+     Warmup->GameMode = FWeakObjectPtr(this);
+     UpdateWarmup(this, *Warmup);
+@@ -4335,6 +4785,22 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
      // the lock and the henchman spawners, and releases a lock still on as a fallback.
      if (GameState && GameState->GamePhase == EAthenaGamePhase::GetWarmup() && Events.HandledPhase != EAthenaGamePhase::GetWarmup())
      {
 +        // Stock bots start on the very first warmup frame, before the match-specific HTTP
-+        // reply. Pause fill for the two-player assignment until that first answer arrives.
-+        if (Packed::Changelist() == 4019403 && HasWarmupRequiredPlayerCount() && WarmupRequiredPlayerCount == 2)
++        // reply. Reserve room for either a friend or a single bot. A one-player
++        // assignment can also be regular Solo, so wait only on a Duel-aware backend.
++        if (Packed::Changelist() == 4019403 && HasWarmupRequiredPlayerCount())
 +        {
-+            if (const auto Watch = WarmupOf(this))
++            const auto Watch = WarmupOf(this);
++            if (Watch && !Watch->bPoiDuel && (WarmupRequiredPlayerCount == 2 ||
++                (Watch->bDuelServerSeen && WarmupRequiredPlayerCount == 1 && HasMaxPlayerCount() && MaxPlayerCount == 1)))
 +            {
 +                Watch->bAwaitingDuelAnswer = true;
 +                if (FCoreAthenaBotManager* Bots = FCoreAthenaBotManager::Get())
@@ -8457,7 +8681,7 @@ index 24e2f96..ee9214b 100644
          UAthenaNavSystem::RemoveNavigationLocks(GetWorld(), true, L"as the warmup begins");
      }
      else if (GameState && GameState->GamePhase == EAthenaGamePhase::GetAircraft() && Events.HandledPhase != EAthenaGamePhase::GetAircraft())
-@@ -4351,6 +4670,10 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
+@@ -4351,6 +4817,10 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
  void AFortGameModeAthena::HandleGamePhaseStepChanged()
  {
  #if WITH_SERVER_CODE
@@ -8516,3 +8740,25 @@ index 04a8b68..8cf1fec 100644
      DefineUProperty(float, NextRadius)
      // The next circle's centre (an FVector_NetQuantize100, an FVector).
      DefineUProperty(FVector, NextCenter)
+diff --git a/FortniteGame/Source/FortniteGame/Public/Athena/AI/CoreAthenaBotManager.h b/FortniteGame/Source/FortniteGame/Public/Athena/AI/CoreAthenaBotManager.h
+index d91d83a..7656a17 100644
+--- a/FortniteGame/Source/FortniteGame/Public/Athena/AI/CoreAthenaBotManager.h
++++ b/FortniteGame/Source/FortniteGame/Public/Athena/AI/CoreAthenaBotManager.h
+@@ -169,6 +169,8 @@ public:
+     // players.
+     int32_t GetAliveBotCount() const;
+     bool HasAliveBots() const { return GetAliveBotCount() > 0; }
++    bool HasDuelOpponent(uint8_t PlayerTeam) const;
++    void SetDuelDrop(const FVector& Center, float Radius) { DuelCenter = Center; DuelRadius = Radius; }
+     // A playlist's grant to every player (the give-items mutators) for each bot in the match: the bots given it.
+     int32_t GiveItemToBots(UFortItemDefinition* Definition, int32_t Count, bool bInfiniteAmmo = false);
+     // A playlist's removal of an item from every player (AFortAthenaMutator_LoadoutSwap::RemoveItems) for each bot in the
+@@ -528,6 +530,8 @@ private:
+     TArray<FCoreAthenaBotContainer> Containers;
+     TArray<FCoreAthenaBotLandingSpot> LandingSpots;
+     bool bLandingAssigned = false;
++    FVector DuelCenter;
++    float DuelRadius = 0.0f;
+     bool bHasFlightSample = false;
+     FVector FlightSample;
+     float FlightSampleTime = 0.0f;

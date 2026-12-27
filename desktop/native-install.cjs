@@ -10,7 +10,6 @@ const {createInterface}=require('node:readline')
 const {setTimeout:wait}=require('node:timers/promises')
 const {parentPort,workerData}=require('node:worker_threads')
 const p=require('node:path')
-const catalog=require('../catalog.json')
 const executable=['FortniteGame','Binaries','Win64','FortniteClient-Win64-Shipping.exe']
 
 async function stat(file){
@@ -214,7 +213,7 @@ function extractionPercent(chunk){
  const match=[...chunk.matchAll(/(?:^|[\s\x08])(\d{1,3})%\s+\d+\s+-\s/g)].at(-1)
  return match?Math.min(100,Number(match[1])):null
 }
-async function unpack(tool,archive,work,signal,report,format='7z'){
+async function unpack(tool,archive,work,signal,report,format='7z',{keepStore=false}={}){
  // Inspect the verified archive before writing anything. Reject links, streams,
  // device names, absolute paths and traversal on both host filesystems.
  for(const listing of [true,false]){
@@ -223,7 +222,7 @@ async function unpack(tool,archive,work,signal,report,format='7z'){
   const args=listing?['l','-ba','-slt']:['x','-y','-mmt=4','-snl-','-snh-','-sns-','-bsp1','-bso0']
   // Epic's update cache can contain a second, unfinished copy of the game.
   // Still inspect all entry names and links before extracting the live tree.
-  if(!listing)args.push('-xr!.egstore')
+  if(!listing&&!keepStore)args.push('-xr!.egstore')
   const child=spawn(tool,[...args,'-t'+format,'-sccUTF-8','--',archive],{cwd:work,windowsHide:true,stdio:['ignore','pipe','ignore']})
   const done=new Promise(resolve=>{
    child.once('error',()=>resolve(-1))
@@ -281,11 +280,25 @@ async function findGame(dir,signal,found=[]){
 }
 async function checkWindowsIdle(){
  const {stdout}=await promisify(execFile)(p.join(process.env.SystemRoot,'System32','tasklist.exe'),['/FO','CSV','/NH'],{windowsHide:true,timeout:6000,maxBuffer:8*1024**2})
- if(/^"(?:KtbHost|FortniteClient-Win64-Shipping)\.exe"/im.test(stdout))throw Error('Close the running game and its servers before deleting a build.')
+ if(/^"(?:KtbHost|FortniteClient-Win64-Shipping)\.exe"/im.test(stdout))throw Error('Close the running game and its servers before changing this build.')
 }
-async function install({root,b,op,tool,signal,report,request,connections=8,idle=checkWindowsIdle,platform=process.platform,choice,fastest,scan=require('./malware.cjs').scanTree}){
+// Match install.py's guard for local-only builds and Free space, which use
+// this worker on Linux too. Recheck after the potentially long checksum read.
+async function checkLinuxIdle(key){
+ for(const name of await fs.readdir('/proc')){
+  if(!/^\d+$/.test(name))continue
+  const proc=p.join('/proc',name)
+  try{
+   if((await fs.stat(proc)).uid!==process.getuid())continue
+   const cmd=(await fs.readFile(p.join(proc,'cmdline'),'utf8')).toLowerCase().replaceAll('\\','/')
+   if(cmd.includes('fortniteclient-win64-shipping.exe')&&cmd.includes('/cl-'+key+'/'))
+    throw Error('Close the running game and its servers before changing this build.')
+  }catch(e){if(!['ENOENT','ESRCH','EPERM','EACCES'].includes(e.code))throw e}
+ }
+}
+async function install({root,b,op,tool,signal,report,request,connections=8,idle=checkWindowsIdle,platform=process.platform,choice,fastest,scan=require('./malware.cjs').scanTree,profile,source}){
  const key=b.id
- if(!/^\d+$/.test(key)||!['download','clear','delete'].includes(op))throw Error('Unknown transfer.')
+ if(!/^\d+$/.test(key)||!['download','clear','delete','archive','restore','free'].includes(op))throw Error('Unknown transfer.')
  const builds=p.join(root,'builds'),cache=p.join(root,'cache','desktop')
  for(const dir of [builds,p.dirname(cache),cache])await folder(dir)
  const file=p.join(cache,key+'.7z'),dest=p.join(builds,'CL-'+key)
@@ -298,16 +311,29 @@ async function install({root,b,op,tool,signal,report,request,connections=8,idle=
  try{
   const a=await stat(file),dir=await stat(dest)
   if(a&&(!a.isFile()||a.nlink!==1)||dir&&!dir.isDirectory())throw Error('Unexpected link in transfer paths.')
+  if(op==='archive'||op==='restore'){
+   const {archiveBuild,restoreBuild}=require('./build-archive.cjs')
+   const ctx={root,key,dest,profile,tool,signal,report}
+   if(op==='archive')return await archiveBuild({...ctx,source:source||dest,safeEntry,executable})
+   return await restoreBuild({...ctx,unpack,findGame,scan})
+  }
   async function clearDownload(){
    if(b.format==='buildpatch')return require('./buildpatch-install.cjs').clearBuildPatch(root,b)
    for(const suffix of ['.ranges.tmp','.ranges',''])await fs.rm(file+suffix,{force:true})
   }
   if(op==='clear'){await clearDownload();return}
-  if(op==='delete'){
-   const marker=p.join(dest,'.chapter1-managed')
-   if(!(await stat(marker))?.isFile()||(await fs.readFile(marker,'utf8')).trim()!==key)
-    throw Error('Only KTB-managed installations can be deleted.')
+  if(op==='delete'||op==='free'){
+   const checked=op==='free'?await require('./build-archive.cjs').verifyArchive({root,key,profile,signal,report}):null
+   if(checked&&!checked.trusted)throw Error('This KTB profile has no record of verifying the backup. The installation was kept.')
    if(platform==='win32')await idle()
+   if(platform==='linux')await checkLinuxIdle(key)
+   const marker=p.join(dest,'.chapter1-managed')
+   const current=await stat(dest)
+   if(!dir||!current?.isDirectory()||current.dev!==dir.dev||current.ino!==dir.ino||
+      !(await stat(marker))?.isFile()||(await fs.readFile(marker,'utf8')).trim()!==key)
+    throw Error('Only KTB-managed installations can be deleted.')
+   if(checked)await checked.checkUnchanged()
+   signal.throwIfAborted()
    report({phase:'Deleting'})
    await fs.rm(dest,{recursive:true,maxRetries:2})
    await clearDownload()
@@ -340,11 +366,13 @@ async function install({root,b,op,tool,signal,report,request,connections=8,idle=
 if(parentPort&&workerData?.ktbTransfer){
  const controller=new AbortController()
  parentPort.on('message',()=>controller.abort())
- const {root,key,op,resources,connections,choice,fastest}=workerData
+ const {root,key,op,resources,connections,choice,fastest,profile,source}=workerData
  const report=msg=>parentPort.postMessage(msg)
- const tool=p.join(resources,'ktb-tools',process.platform==='win32'?'7za.exe':'7zz')
- install({root,connections,choice,fastest,b:catalog.find(x=>x.id===key),op,tool,signal:controller.signal,report})
-  .then(()=>report({complete:true}),e=>report(controller.signal.aborted?{complete:true,paused:true}:{error:e.message}))
+ const tool=process.platform==='linux'?'7zz':p.join(resources,'ktb-tools',process.platform==='win32'?'7za.exe':'7zz')
+ if(process.platform==='linux')process.env.PATH=[process.env.PATH,p.join(root,'zip-env','bin')].join(p.delimiter)
+ const b=require('./runtimes.cjs').releases.get(key)
+ install({root,connections,choice,fastest,b,op,tool,profile,source,signal:controller.signal,report})
+  .then(result=>report({...result,complete:true}),e=>report(controller.signal.aborted?{complete:true,paused:true}:{error:e.message}))
   .finally(()=>parentPort.close())
 }
 module.exports={install,safeEntry,download,unpack,savedDownload,extractionPercent}

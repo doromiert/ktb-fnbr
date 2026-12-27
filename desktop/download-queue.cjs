@@ -3,8 +3,9 @@
 const fs=require('node:fs/promises')
 const p=require('node:path')
 const {routes}=require('./download-sources.cjs')
-const catalog=new Map(require('../catalog.json').map(b=>[b.id,b]))
+const {releases:catalog}=require('./runtimes.cjs')
 const historyLimit=24
+const backup=op=>op==='archive'||op==='restore'
 const validBytes=n=>Number.isSafeInteger(n)&&n>=0
 const downloading=phase=>phase==='Downloading'||phase==='Retrying download'
 
@@ -37,7 +38,15 @@ function meter(){
  }
  function record(m){
   const kind=downloading(m.phase)?'download':m.phase
-  if(!['download','Joining','Verifying'].includes(kind)){previous=null;return}
+  if(kind==='Compressing backup'){
+   if(validBytes(m.writtenBytes)){
+    const baseline=previous?.kind===kind?previous.writtenBytes:0
+    written=(written??0)+Math.max(0,m.writtenBytes-baseline)
+    previous={kind,writtenBytes:m.writtenBytes}
+   }
+   return
+  }
+  if(!['download','Joining','Verifying','Checking backup checksum'].includes(kind)){previous=null;return}
   if(!validBytes(m.bytes))return
   const same=previous?.kind===kind
   const baseline=same?previous.bytes:kind==='Verifying'?0:(m.initialBytes??m.bytes)
@@ -63,7 +72,7 @@ function meter(){
  return {stats,reset,record,sample}
 }
 
-function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
+function downloadQueue({file,createWorker,checkScanner,prepareLocal,inspect,send,publish}){
  const queued=[],paused=[],history=[]
  const traffic=meter()
  let revision=0,active=null,stopping=null,exiting=false,onIdle,timer
@@ -79,7 +88,7 @@ function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
   lastSave=Date.now()
   // Only install jobs may be restored. Never persist a delete or clear.
   const pending=[...(active?.op==='download'?[active]:[]),...queued,...paused]
-  const data=JSON.stringify({pending,history})
+  const data=JSON.stringify({pending,history:history.filter(item=>item.op==='download')})
   saving=saving.then(async()=>{
    const tmp=file+'.'+process.pid+'.tmp'
    await fs.mkdir(p.dirname(file),{recursive:true})
@@ -143,10 +152,12 @@ function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
   active=item
   item.status='active'
   item.startedAt=Date.now()
-  item.phase=item.op==='download'?'Checking malware scanner':item.op==='delete'?'Deleting':'Clearing partial download'
+  item.phase=({download:'Checking malware scanner',delete:'Deleting',clear:'Clearing partial download',
+   archive:'Preparing backup',restore:'Preparing restore',free:'Checking backup before removal'})[item.op]
   item.canPause=item.op==='download'
+  item.canCancel=backup(item.op)
   traffic.reset()
-  if(item.op==='download'){
+  if(item.op==='download'||backup(item.op)||item.op==='free'){
    timer=setInterval(()=>{
     traffic.sample()
     if(Date.now()-lastSave>=5000)persist()
@@ -161,8 +172,9 @@ function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
  async function run(item){
   try{
    if(item.op==='download')await checkScanner()
+   const local=item.op==='download'?undefined:await prepareLocal?.(item.op,item.key)
    if(active!==item||stopping)return
-   worker.action(item.op,item.key,item.connections,item.choice,item.fastest)
+   worker.action(item.op,item.key,item.connections,item.choice,item.fastest,local)
   }catch(e){await finishBeforeLaunch(item,e.message)}
  }
  async function finishBeforeLaunch(item,error){
@@ -180,15 +192,17 @@ function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
   traffic.record(m)
   if(!stopping)item.phase=m.phase
   if(m.source)item.source=m.source
+  if(item.op==='archive'&&validBytes(m.writtenBytes))item.archiveBytes=m.writtenBytes
   if(Number.isSafeInteger(m.connections))item.parallel=m.connections
   if(downloading(m.phase)&&validBytes(m.bytes))item.bytes=Math.min(item.total,m.bytes)
   if(['Joining','Verifying','Extracting','Registering in Core'].includes(m.phase))item.bytes=item.total
-  const measured=downloading(m.phase)||m.phase==='Verifying'||m.phase==='Joining'
+  const measured=downloading(m.phase)||m.phase==='Verifying'||m.phase==='Joining'||m.phase==='Checking backup checksum'
   item.phaseBytes=measured&&validBytes(m.bytes)?m.bytes:null
   item.phaseTotal=measured?(m.total||item.total):null
   item.percent=Number.isFinite(m.percent)?m.percent:
    item.phaseBytes!==null&&item.phaseTotal?Math.min(100,100*item.phaseBytes/item.phaseTotal):null
   item.canPause=!stopping&&worker.canPause()
+  item.canCancel=!stopping&&!!worker.canCancel?.()
  }
  function receive(m){
   const item=active
@@ -202,11 +216,25 @@ function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
   clearInterval(timer)
   traffic.reset()
   item.canPause=false
+  item.canCancel=false
   item.percent=null
   item.phaseBytes=null
   item.phaseTotal=null
   if(validBytes(m.savedBytes))item.bytes=Math.min(item.total,m.savedBytes)
-  if(item.op!=='download'){
+  if(backup(item.op)){
+   if(m.paused)m.cancelled=true
+   else{
+    take(history,item.key)
+    if(!m.error&&item.op==='restore')take(paused,item.key)
+    item.error=m.error||null
+    item.registrationError=m.registrationError||null
+    item.finishedAt=Date.now()
+    item.status=m.error?'failed':'complete'
+    item.phase=m.error?'Failed':item.op==='archive'?'Backup verified':'Restored'
+    history.unshift(item)
+    if(history.length>historyLimit)history.pop()
+   }
+  }else if(item.op!=='download'){
    if(!m.error){take(paused,item.key);take(history,item.key)}
   }else if(m.paused&&!m.error){
    if(stopping==='cancel')m.cancelled=true
@@ -237,18 +265,20 @@ function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
   advance()
  }
  function stop(reason){
-  if(!active?.canPause||stopping)throw Error('No matching download to pause.')
+  if(stopping||(!active?.canPause&&!(reason==='cancel'&&active?.canCancel)))throw Error('This transfer can no longer be stopped.')
   stopping=reason
   active.status='pausing'
   active.phase=reason==='cancel'?'Cancelling':'Saving progress'
   active.canPause=false
+  active.canCancel=false
   if(worker.busy())worker.pause()
   else finishBeforeLaunch(active)
  }
  function request(op,key,connections=8,choice,fastest){
   if(exiting)throw Error('Launcher is closing.')
   if(op==='pause')return control('pause',key)
-  if(!catalog.has(key)||!['download','delete','clear'].includes(op))throw Error('Unknown transfer.')
+  if(!catalog.has(key)||!['download','delete','clear','archive','restore','free'].includes(op))throw Error('Unknown transfer.')
+  if(catalog.get(key).localOnly&&!['archive','restore','delete','free'].includes(op))throw Error('This build has no download.')
   if(op!=='download'){
    if(active)throw Error('Finish the current transfer first.')
    if(!Number.isSafeInteger(connections)||connections<1)throw Error('Use a positive whole number of connections.')
@@ -282,7 +312,7 @@ function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
   }else if(op==='resume'||op==='now'){
    if(active?.key===key)throw Error('This build is already in use.')
    const old=(op==='now'&&take(queued,key))||take(paused,key)||
-    (history.some(row=>row.key===key&&row.status==='failed')&&take(history,key))
+    (history.some(row=>row.key===key&&row.op==='download'&&row.status==='failed')&&take(history,key))
    if(!old)throw Error('This download is no longer waiting.')
    const item=itemFor(key,old.connections,old.choice,old.fastest)
    item.bytes=old.bytes
@@ -299,11 +329,12 @@ function downloadQueue({file,createWorker,checkScanner,inspect,send,publish}){
   await ready
   if(active){
    if(active.canPause)stop('pause')
+   else if(active.canCancel)stop('cancel')
    await new Promise(resolve=>{onIdle=resolve})
   }
   await saving
  }
- return {busy:()=>!!active,canPause:()=>!!active?.canPause,shutdown,
+ return {busy:()=>!!active,canPause:()=>!!active?.canPause,canCancel:()=>!!active?.canCancel,shutdown,
   snapshot:async()=>{await ready;return snapshot()},
   action:async(...args)=>{await ready;return request(...args)},
   control:async(...args)=>{await ready;return control(...args)}}

@@ -38,30 +38,31 @@ diff --git a/src/Core.Launcher.Hosting/Dlls/DllStore.cs b/src/Core.Launcher.Host
 index c99bccd..1581f91 100644
 --- a/src/Core.Launcher.Hosting/Dlls/DllStore.cs
 +++ b/src/Core.Launcher.Hosting/Dlls/DllStore.cs
-@@ -26,6 +26,10 @@ public sealed class DllStore
+@@ -26,6 +26,11 @@ public sealed class DllStore
          _log = log;
      }
  
 +    // Set on this host instance before startup. Server and redirect keep their configured providers.
 +    public string? KtbServer { get; set; }
 +    public bool UseRemixClient { get; set; }
++    public bool UseDuelLobbyClient { get; set; }
 +
      public string? ReleaseTag { get; private set; }
  
      public void Configure(DllSettings settings)
-@@ -200,7 +204,10 @@ public sealed class DllStore
+@@ -200,7 +205,10 @@ public sealed class DllStore
          lock (_gate)
          {
              var name = CoreDlls.FileName(role);
 -            var path = _settings.Source == DllSource.Local ? CopyLocal(name) : FromRelease(name);
-+            var path = UseRemixClient && role == DllRole.Client
++            var path = (UseRemixClient || UseDuelLobbyClient) && role == DllRole.Client
 +                ? Path.Combine(AppContext.BaseDirectory, "KtbRemix.dll")
 +                : _settings.Source == DllSource.Local ? CopyLocal(name)
 +                : role == DllRole.Server && KtbServer is { } server ? server : FromRelease(name);
              if (PeImage.CheckX64(path, dll: true) is { } problem)
              {
                  throw new DllException(problem);
-@@ -239,5 +246,12 @@ public sealed class DllStore
+@@ -239,5 +247,12 @@ public sealed class DllStore
          var source = Path.Combine(_settings.LocalFolder, name);
 +        // An optional local Remix server can be staged without replacing the
 +        // server used by stock sessions or a previous launcher still in play.

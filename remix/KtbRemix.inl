@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// This translation unit is built only into the opt-in Core client. No on-disk
-// engine settings, assets or local profiles change when a Remix game runs.
+// The v3.6 lobby label is shared. Only Remix starts the gameplay and
+// graphics callbacks. Neither writes engine settings or game assets.
 #pragma once
 #include "Components/SceneComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -85,6 +85,7 @@ namespace KtbRemix
         return UKismetTextLibrary::Conv_TextToString(*tap->ContainerPtrToValuePtr<FText>(row)).ToStdString() == L"Requeue";
     }
 
+    #include "PoiDuel.inl"
     #include "PostProcess.inl"
     #include "GroundLoot.inl"
     #include "RunByDefault.inl"
@@ -161,6 +162,13 @@ namespace KtbRemix
             Log::Error(L"KTB Remix: skipped unsupported client CL-{}", build);
             return;
         }
+        // The game can finish its hotfix before Core starts on the game thread.
+        PoiDuel::Refresh();
+        static FTimerHandle lobby;
+        FTimerManager::Fallback().SetTimer(lobby, FTimerDelegate::CreateLambda([] { PoiDuel::Refresh(); }), .1f, true);
+        wchar_t remix[2]{};
+        if (GetEnvironmentVariableW(L"KTB_REMIX", remix, 2) != 1 || remix[0] != L'1') return;
+
         static FTimerHandle timer;
         FTimerManager::Fallback().SetTimer(timer, FTimerDelegate::CreateLambda([] { Refresh(); }), .35f, true, .5f);
         // The fallback manager runs each callback at most once per game tick.

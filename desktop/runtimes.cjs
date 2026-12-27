@@ -154,8 +154,9 @@ async function library(root,inspect,platform=process.platform,profile){
   if(!localOnly)b.sources=sourceOptions(releases.get(id))
   const dir=p.join(root,'builds','CL-'+id)
   if(!folders&&!mac)b.importError=true
-  if(localOnly&&!folders?.[id])b.installed=await fileExists(p.join(dir,...client))
-  else Object.assign(b,await inspect(root,releases.get(id),platform))
+  Object.assign(b,await inspect(root,releases.get(id),platform))
+  const notes=require('./changelogs.cjs').notesFor(b)
+  if(notes)b.notes={source:notes.source,title:notes.title}
   if(!b.installed&&folders?.[id]&&await fileExists(p.join(folders[id],...client))){
    b.installed=true
    b.imported=true

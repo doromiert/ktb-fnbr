@@ -7,9 +7,29 @@ import shutil
 import signal
 import sys
 import threading
+from contextlib import contextmanager
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import manager
+
+
+@contextmanager
+def shared_lock(cache, key, action):
+    # BuildPatch takes this same lock inside its Node worker. The Python
+    # downloader and deleter must also serialize against local backups.
+    if manager.items[key].get('format') == 'buildpatch' and action != 'delete':
+        yield
+        return
+    path = cache/'native.lock'
+    try:
+        handle = path.open('x')
+    except FileExistsError:
+        raise RuntimeError('Another KTB transfer is active. If KTB crashed, close all KTB windows and remove only native.lock from ' + str(cache))
+    try:
+        yield
+    finally:
+        handle.close()
+        path.unlink()
 
 
 def check_inactive(key, proc=Path('/proc')):
@@ -39,7 +59,7 @@ def transfer(root, key, action, output, job, proc=Path('/proc')):
         folder.mkdir(exist_ok=True)
     manager.root = root
     manager.paths = lambda k: (root/'builds'/('CL-'+k), cache/(k+'.7z'), cache/(k+'.work'))
-    with (cache/'transfer.lock').open('a') as lock:
+    with (cache/'transfer.lock').open('a') as lock, shared_lock(cache, key, action):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

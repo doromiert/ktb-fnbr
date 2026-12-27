@@ -40,14 +40,20 @@ def round_info(log):
  return key,phase,name
 
 def current_round():
- root=BASE.parent/'builds/CL-3807424/FortniteGame/Binaries/Win64'
+ # Desktop launches identify the exact build, including Remix. The legacy
+ # Core launcher chooses a build after this service has already started.
+ build=os.environ.get('KTB_BUILD','')
+ if build and not re.fullmatch(r'[0-9]+',build):return None
+ logs=(BASE.parent/'builds').glob(f'CL-{build or "*"}/FortniteGame/Binaries/Win64/Server_log_*.txt')
  try:
-  for path in sorted(root.glob('Server_log_*.txt'),key=lambda p:p.stat().st_mtime,reverse=True)[:4]:
+  started=int(os.environ.get('DUO_SESSION','0'))
+  for path in sorted(logs,key=lambda p:p.stat().st_mtime,reverse=True)[:4]:
+   if path.stat().st_mtime<started:break
    with path.open('rb') as f:
     f.seek(max(0,path.stat().st_size-2000000))
     log=f.read().decode(errors='replace')
    if 'Battle Royale bots:' in log:return round_info(log)
- except OSError:pass
+ except (OSError,ValueError):pass
 
 def link_phase():
  info=current_round()

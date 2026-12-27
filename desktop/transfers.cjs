@@ -3,7 +3,8 @@ const p=require('node:path')
 const {spawn}=require('node:child_process')
 const {Worker}=require('node:worker_threads')
 const {createInterface}=require('node:readline')
-const catalog=require('../catalog.json')
+const {releases}=require('./runtimes.cjs')
+const {archiveInfo}=require('./build-archive.cjs')
 const {routes,testSources}=require('./download-sources.cjs')
 const {downloadQueue}=require('./download-queue.cjs')
 
@@ -15,13 +16,15 @@ async function inspect(root,b,platform=process.platform){
  const regular=async file=>fs.lstat(file).then(s=>s.isFile(),()=>false)
  const installed=await regular(p.join(dir,'FortniteGame','Binaries','Win64','FortniteClient-Win64-Shipping.exe'))
  const managed=installed&&await regular(marker)&&await fs.readFile(marker,'utf8').then(s=>s.trim()===b.id,()=>false)
+ const archive=await archiveInfo(root,b.id).catch(()=>null)
+ const state={installed,managed,archive}
  if(!installed&&b.format==='buildpatch'){
   const {inspectBuildPatch}=require('./buildpatch-install.cjs')
   const progress=await inspectBuildPatch(root,b).catch(()=>({partial:true,savedBytes:null}))
-  return {installed,managed,...progress}
+  return {...state,...progress}
  }
  const partial=!installed&&(await regular(p.join(parts,'plan'))||await regular(p.join(cache,b.id+'.7z')))
- const state={installed,managed,partial}
+ state.partial=partial
  if(partial&&(platform==='win32'||platform==='darwin')){
   const {savedDownload}=require('./native-install.cjs')
   const archive=p.join(cache,b.id+'.7z')
@@ -32,10 +35,10 @@ async function inspect(root,b,platform=process.platform){
 
 function transfers(root,send,create=spawn,register=id=>require('./core.cjs').registerInstalled(id),platform=process.platform){
  let active=null
- function action(op,key,connections=8,choice='auto',fastest){
+ function action(op,key,connections=8,choice='auto',fastest,local){
   if(!Number.isSafeInteger(connections)||connections<1)throw Error('Use a positive whole number of connections.')
-  const b=catalog.find(x=>x.id===key)
-  if(!b||!['download','delete','pause','clear'].includes(op))throw Error('Unknown transfer.')
+  const b=releases.get(key)
+  if(!b||!['download','delete','pause','clear','archive','restore','free'].includes(op))throw Error('Unknown transfer.')
   if(op==='pause'){
    if(!active||active.registering||active.key!==key||active.op!=='download')throw Error('No matching download.')
    active.pause()
@@ -53,7 +56,7 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
   }
   // Keep the Linux running-game check for deletion. BuildPatch downloads
   // and clears use the same worker and checkpoints on every platform.
-  if(platform==='linux'&&(b.format!=='buildpatch'||op==='delete')){
+  if(platform==='linux'&&!local&&!['archive','restore','free'].includes(op)&&(b.format!=='buildpatch'||op==='delete')){
    const env={...process.env}
    env.PATH=[env.PATH,p.join(root,'bubble-env','bin'),p.join(root,'zip-env','bin')].join(p.delimiter)
    // AppImage users can run the scanner with the bundled Electron runtime.
@@ -82,7 +85,8 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    child.once('close',finish)
   }else if(platform==='win32'||platform==='darwin'||platform==='linux'){
    const worker=new Worker(p.join(__dirname,'native-install.cjs'),{workerData:{
-    ktbTransfer:true,root,key,op,connections,choice,fastest,resources:process.resourcesPath||__dirname
+    ktbTransfer:true,root,key,op,connections,choice,fastest,resources:process.resourcesPath||__dirname,
+    profile:local?.profile,source:local?.source
    }})
    active={key,op,pause:()=>worker.postMessage('pause')}
    worker.on('message',message=>{
@@ -101,7 +105,7 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    try{state=await inspect(root,b,platform)}
    catch(e){error ||= e.message||'Could not inspect the completed transfer.'}
    let registrationError=null
-   if(platform!=='darwin'&&op==='download'&&!error&&!result.paused&&state.installed&&state.managed&&require('./runtimes.cjs').usesCore(key)){
+   if(platform!=='darwin'&&(op==='download'||op==='restore')&&!error&&!result.paused&&state.installed&&state.managed&&require('./runtimes.cjs').usesCore(key)){
     active.registering=true
     send({phase:'Registering in Core',key,op})
     try{await register(key)}
@@ -114,7 +118,8 @@ function transfers(root,send,create=spawn,register=id=>require('./core.cjs').reg
    send({...result,...state,key,op,finished:true,error,registrationError})
   }
  }
- return {action,busy:()=>!!active,canPause:()=>active?.op==='download'&&!active.registering,pause:()=>active?.pause()}
+ return {action,busy:()=>!!active,canPause:()=>active?.op==='download'&&!active.registering,
+  canCancel:()=>['archive','restore'].includes(active?.op)&&!active.registering,pause:()=>active?.pause()}
 }
 
 function attach(win,root){
@@ -127,7 +132,22 @@ function attach(win,root){
   file:p.join(app.getPath('userData'),'downloads-'+profile+'.json'),
   createWorker:send=>transfers(root,send),
   checkScanner:()=>require('./malware.cjs').findScanner(),
-  inspect:key=>inspect(root,catalog.find(row=>row.id===key)),
+  inspect:key=>inspect(root,releases.get(key)),
+  prepareLocal:async(op,key)=>{
+   const b=releases.get(key)
+   if(!['archive','restore','free'].includes(op)&&!(b.localOnly&&op==='delete'))return
+   if(op==='archive'||op==='delete'||op==='free'){
+    const direct=require('./direct.cjs')
+    if(await direct.hostRunning())throw Error('Close the running game and its servers before changing the backup.')
+   }
+   const state=await inspect(root,b)
+   if(op==='free'&&(!state.managed||!state.archive?.hasChecksum))throw Error('No verified backup for this installation. The installed copy was kept.')
+   if(op==='restore'&&state.partial)throw Error('Clear the partial download for this version before restoring.')
+   // A registered alternate folder can coexist with a managed installation.
+   // Back up exactly the folder KTB's Delete button would remove.
+   const source=op==='archive'&&!state.installed?await require('./core.cjs').buildFolder(key):undefined
+   return {profile:app.getPath('userData'),source}
+  },
   send:message=>emit('transfer-progress',message),
   publish:state=>emit('download-queue-changed',state)
  })
@@ -141,17 +161,17 @@ function attach(win,root){
  }
  handle('test-download-sources',async key=>{
   probe?.abort()
-  const b=catalog.find(row=>row.id===key)
-  if(!b)return []
+  const b=releases.get(key)
+  if(!b||b.localOnly)return []
   const current=probe=new AbortController()
   try{return await testSources(b,current.signal)}
   catch{return []}
   finally{if(probe===current)probe=null}
  })
  win.once('closed',()=>probe?.abort())
- handle('transfer',(...args)=>{
-  if(args[0]==='download')probe?.abort()
-  return jobs.action(...args)
+ handle('transfer',(op,key,connections,choice,fastest)=>{
+  if(op==='download')probe?.abort()
+  return jobs.action(op,key,connections,choice,fastest)
  })
  handle('download-queue',jobs.snapshot)
  handle('download-queue-action',jobs.control)
@@ -161,7 +181,10 @@ function attach(win,root){
   event.preventDefault()
   if(closing)return
   closing=true
-  if(jobs.canPause()){
+  if(jobs.canCancel()){
+   const choice=await dialog.showMessageBox(win,{message:'Cancel the archive operation and exit?',detail:'KTB will discard the unfinished work. Your installation and any completed backup will stay on disk.',buttons:['Keep working','Cancel and exit'],defaultId:0,cancelId:0})
+   if(choice.response!==1){closing=false;return}
+  }else if(jobs.canPause()){
    const choice=await dialog.showMessageBox(win,{message:'Pause downloads and exit?',detail:'Saved progress and waiting downloads will be available to resume when KTB reopens.',buttons:['Keep downloading','Pause and exit'],defaultId:0,cancelId:0})
    if(choice.response!==1){closing=false;return}
   }

@@ -114,27 +114,67 @@ async function measureInstall(b){
 }
 function installRow(b,current,remix=false){
  const queued=typeof downloadItem==='function'?downloadItem(b.id):null
- const pending=job?.key===b.id||queued?.status==='active'
+ const pending=job?.key===b.id||['active','pausing'].includes(queued?.status)
  const resumable=b.partial||queued?.bytes>0
- const archive=!b.localOnly&&b.size>0?gb(b.size)+(b.format==='buildpatch'?' download':' archive'):''
- let size=b.installed?installedSize(b):archive||'From disk'
+ const remote=!b.localOnly&&b.size>0?gb(b.size)+' download':''
+ let size=b.installed?installedSize(b):remote||'From disk'
  if(!b.installed&&!pending&&resumable){const saved=b.savedBytes??queued?.bytes??0;size=downloadAmount(saved)+' saved · '+esc(downloadPercent(saved,b.size))}
  let action
- if(pending)action=queued?.status==='pausing'||job?.pausing?'<small>Pausing…</small>':queued?.canPause?act('queue|pause|'+b.id,'Pause','get'):job?.op==='download'?act('pause-'+b.id,'Pause','get'):'<small>Working…</small>'
+ if(pending)action=queued?.status==='pausing'||job?.pausing?'<small>Stopping…</small>':queued?.canPause?act('queue|pause|'+b.id,'Pause','get'):job?.op==='download'?act('pause-'+b.id,'Pause','get'):act('downloads','Progress','get')
  else if(queued?.status==='queued')action=act('downloads','Queued','get')
+ else if(b.installed)action=(b.archive?'':act('archive-'+b.id,'Archive','get'))+(b.managed?act('delete-'+b.id,'Delete','delete'):'<small>Local build</small>')
+ else if(b.archive&&!b.partial)action=(!b.localOnly?act('version-'+b.id,'Download','get'):'')+act(b.archive.hasChecksum?'restore-'+b.id:'backup-'+b.id,b.archive.hasChecksum?'Restore':'Check files','restore')
  else if(queued?.status==='paused'||queued?.status==='failed')action=(resumable?act('clear-'+b.id,'Clear','delete'):'')+act('version-'+b.id,queued.status==='failed'?'Retry':'Resume','get')
- else if(b.installed)action=b.managed?act('delete-'+b.id,'Delete','delete'):'<small>Local build</small>'
  else if(b.localOnly)action=act('local-'+b.id,'Add local','get')
  else action=(b.partial?act('clear-'+b.id,'Clear','delete'):'')+act('version-'+b.id,b.partial?'Resume':'Download','get')
  const detail=b.preBR?'Save the World · Pre-Battle Royale':b.s>10?runtimeLabel(b):!remix&&b.id===remixBuildId?'Shared with Remix':''
  const support=detail?'<small class="runtime-label">'+esc(detail)+'</small>':''
+ const notes=b.notes?'<button class="changelog" data-act="changelog-'+b.id+'" title="'+esc(b.notes.title+' · '+b.notes.source)+'" aria-label="Changelog for v'+esc(b.v)+' on '+esc(b.notes.source)+'">Changelog <span aria-hidden="true">↗</span></button>':''
+ const backup=b.archive?act('backup-'+b.id,downloadAmount(b.archive.bytes)+' backup','backup-link'):''
  const sizes='<small class="install-size"><span id="bytes-'+b.id+'">'+size+'</span>'+
-  (b.installed&&archive?'<span class="archive-size">'+archive+'</span>':'')+'</small>'
- return '<div class="version '+(current===b?'on':'')+'"><span>v'+b.v+' <small>CL '+b.id+'</small>'+support+'</span>'+sizes+action+'</div>'
+  (backup||(b.installed&&remote?'<span class="archive-size">'+remote+'</span>':''))+'</small>'
+ return '<div class="version '+(current===b?'on':'')+'"><span>v'+esc(b.v)+' <small>CL '+b.id+'</small>'+support+'</span>'+sizes+'<div class="version-actions">'+notes+action+'</div></div>'
+}
+function backupDialog(op,id){
+ const b=builds.find(row=>row.id===id)
+ if(!b)return
+ const back=act($('.remix-manage-note')?'remix-installs':'season-'+b.s,'Back','blue')
+ const name=title(b.s)+' · v'+esc(b.v)+' · CL '+id
+ const shared=id===remixBuildId?'<p>Season 3 v3.6 and Remix share this one installation.</p>':''
+ const reveal=act('show-archive-'+id,'Show files','blue')
+ if(op==='backup'&&b.archive){
+  const date=new Date(b.archive.created).toLocaleDateString()
+  const install=!b.archive.hasChecksum?'':b.installed?b.managed?act('free-'+id,'Free space…','delete'):'':b.partial?act('clear-'+id,'Clear partial download…','delete'):act('restore-'+id,'Restore…','blue')
+  return show('Local backup','<p>'+name+'</p><p>'+downloadAmount(b.archive.bytes)+' · '+esc(date)+'</p>'+shared+
+   (b.archive.hasChecksum?'':'<p role="alert">The checksum is missing. Put the original .sha256 file beside the archive before restoring.</p>')+
+   '<p>Keep the .7z and .sha256 files together. To save a new copy, move the whole CL-'+id+' folder out of archives first.</p>'+
+   '<div class="row backup-actions">'+back+reveal+install+'</div>')
+ }
+ if(op==='free'&&b.managed&&b.archive?.hasChecksum){
+  return show('Free space for v'+esc(b.v)+'?', '<p>'+name+'</p>'+shared+
+   '<p>KTB will recheck the '+downloadAmount(b.archive.bytes)+' backup against this profile’s original checksum before removing the installed copy. You can restore it later from the install manager.</p>'+
+   '<p>Files changed since the backup will be lost. Core settings and player accounts stay on disk.</p>'+
+   '<div class="row backup-actions">'+act('backup-'+id,'Cancel','blue')+act('start-free-'+id,'Verify and remove','delete')+'</div>')
+ }
+ if(op==='archive'&&b.installed&&!b.archive){
+  const detail=b.managed?'You can remove the installed copy after verification.':'Your original folder will stay untouched.'
+  return show('Archive v'+esc(b.v)+'?', '<p>'+name+'</p>'+shared+
+   '<p>Save a lossless 7z backup in <b>archives/CL-'+id+'</b> under your KTB folder. It includes local files and logs in the game folder. Keep it private.</p>'+
+   '<p>Maximum compression takes time and needs room for both copies. KTB will test the archive and save a checksum. '+detail+'</p>'+
+   '<div class="row backup-actions">'+back+act('start-archive-'+id,'Archive','blue primary')+'</div>')
+ }
+ if(op==='restore'&&!b.installed&&b.archive){
+  if(!b.archive.hasChecksum)return backupDialog('backup',id)
+  if(b.partial)return notify('Clear this version’s partial download before restoring.')
+  return show('Restore v'+esc(b.v)+'?', '<p>'+name+'</p>'+shared+
+   '<p>Verify the '+downloadAmount(b.archive.bytes)+' local backup and restore the game to <b>builds/CL-'+id+'</b>. The archive stays on disk.</p>'+
+   '<p>KTB can restore its own verified backup offline. Backups from another launcher profile also require a malware scan.</p>'+
+   '<div class="row backup-actions">'+back+reveal+act('start-restore-'+id,'Restore','blue primary')+'</div>')
+ }
 }
 function confirmTransfer(action,id){
  const b=builds.find(x=>x.id===id)
- if(!b||b.localOnly)return
+ if(!b||b.localOnly&&!(action==='delete'&&b.managed))return
  const queued=typeof downloadItem==='function'?downloadItem(b.id):null
  const savedBytes=b.savedBytes??(queued?.bytes>0?queued.bytes:null)
  const resumable=b.partial||savedBytes!=null||['paused','failed'].includes(queued?.status)
@@ -143,7 +183,8 @@ function confirmTransfer(action,id){
  const direct=b.format==='buildpatch'
  const archive=b.sources?.some(s=>s.id==='builds.rebootfn.org')?'Internet Archive or Reboot':'Internet Archive'
  const source=direct?'Epic CDN · '+gb(b.size)+' download. All three routes rely on Epic. KTB verifies each chunk and file.':archive+' · '+gb(b.size)+' download. KTB verifies the archive before extraction.'
- const explanation=action==='delete'?'This permanently deletes '+folder+' and all files in it. Core settings and player accounts are kept.':action==='clear'?'Delete the saved download segments for this version?':source
+ const retention=b.archive?(b.archive.hasChecksum?' The '+downloadAmount(b.archive.bytes)+' backup stays in archives. Changes made since the backup will be lost.':' The local backup has no usable checksum. KTB cannot restore it.'):''
+ const explanation=action==='delete'?'This permanently deletes '+folder+' and all files in it. Core settings and player accounts are kept.'+retention:action==='clear'?'Delete the saved download segments for this version?':source
  const detail=managementOnly?'This download contains the Windows game. You can download and manage it on this Mac, but it cannot run as a Mac app.':runtimeNote(b)
  const space=direct?gb(b.expanded+256*1024**2)+' free for a full install.':gb(b.expanded+b.size+256*1024**2)+' free for download and extraction.'
  const platformNote=action==='download'?((b.expanded?'<p>Allow '+space+'</p>':'')+(detail?'<p>'+esc(detail)+'</p>':'')):''
@@ -216,6 +257,7 @@ function refreshTransferTiles(){
 async function startTransfer(op,id){
  const b=builds.find(x=>x.id===id)
  if(!b)return
+ if(!['download','pause'].includes(op)&&(downloadQueueState?.active||job))return notify('Finish the current transfer first.')
  if(op!=='pause'&&(downloadQueueState?.active||job)){
   let choice,sourceTestForRequest
   if(op==='download'&&b.sources?.length){
@@ -301,9 +343,11 @@ window.ktb?.onTransfer?.(message=>{
  const b=builds.find(x=>x.id===message.key)
  job=null
  downloadStatus.hidden=true
- Object.assign(b,{onDisk:message.installed,installed:message.installed,partial:message.partial,savedBytes:message.savedBytes,managed:message.managed})
+ if(message.op!=='archive'&&typeof message.installed==='boolean')
+  Object.assign(b,{onDisk:message.installed,installed:message.installed,partial:message.partial,savedBytes:message.savedBytes,managed:message.managed})
+ if('archive' in message)b.archive=message.archive
  if(!b.installed&&choices.get(b.s)===b)choices.delete(b.s)
- if(message.installed&&!message.error){
+ if(message.installed&&!message.error&&message.op!=='archive'){
   choices.set(b.s,b)
   measureInstall(b)
  }
@@ -327,12 +371,24 @@ window.ktb?.onTransfer?.(message=>{
   downloadStatus.dataset.error=message.registrationError
   return notify('Build installed. Open the footer to retry Core registration.')
  }
- if(!message.error&&message.op==='download'&&message.installed&&window.ktb?.core&&!managementOnly){
+ if(!message.error&&['download','restore'].includes(message.op)&&message.installed&&window.ktb?.core&&!managementOnly){
   if(coreBuild(b))loadCore()
   else reloadBuild(b).catch(e=>notify(e.message))
  }
+ if(message.op==='archive'||message.op==='restore'){
+  if(message.error)return notify(message.error)
+  if(message.cancelled||message.paused)return notify(message.op==='archive'?'Backup cancelled. Installation kept.':'Restore cancelled. Backup kept.')
+  if(message.op==='restore')return notify('Build restored. The local backup was kept.')
+  if(!b.archive)return notify('Backup finished. Reopen the library to check its location.')
+  const summary=downloadAmount(message.originalBytes)+' on disk → '+downloadAmount(b.archive.bytes)+' backup'
+  if(dialog.open&&!$('.installs'))return notify('Backup verified · '+summary)
+  return show('Backup verified','<p>'+title(b.s)+' · v'+esc(b.v)+' · CL '+b.id+'</p><p>'+summary+'</p>'+
+   '<p>The installed copy is still in place. '+(b.managed?'Remove it to save space, then use Restore in the install manager whenever you want to play.':'Your original folder is unchanged.')+'</p>'+
+   '<div class="row backup-actions">'+act('dismiss','Keep both','blue')+act('show-archive-'+b.id,'Show files','blue')+
+   (b.managed?act('free-'+b.id,'Free space…','delete'):'')+'</div>')
+ }
  const complete=managementOnly?'Build installed. Choose Finder to open it.':coreBuild(b)?'Build installed and registered in Core.':'Build installed · '+runtimeLabel(b)
- notify(message.error||(message.paused?'Download paused':({clear:'Partial download cleared',delete:'Build deleted',download:complete})[message.op]))
+ notify(message.error||(message.paused?'Download paused':({clear:'Partial download cleared',delete:'Build deleted',free:'Installed copy removed. Verified backup kept.',download:complete})[message.op]))
 })
 async function retryRegistration(id){
  if(job)return notify('Finish the current transfer first.')

@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.14
+# KTB desktop · beta-1.15
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -11,7 +11,7 @@ On Windows, drag the KTB header to move the window or double-click it to maximiz
 Every season from **Season 0** through **Fortnite Infinite** has a download in the install manager. Choose **Download**, pick a version and confirm the transfer. Importing an existing folder is optional. Some older hotfixes have no complete public source and appear only in the optional folder picker.
 
 * **Season 0** includes [v1.1, CL-3532353](https://archive.org/details/fortnite-cert-cl-3532353-1.-7z) and [v1.2, CL-3541083](https://archive.org/details/fn-v0-archive) for Save the World. Core uses the community name v1.1 for the unnumbered Cert build. With local hosting set to Battle Royale only, KTB starts one Save the World server for either of these sessions. For Battle Royale, choose [v1.7.2, CL-3700114](https://archive.org/details/fn-v0-archive), from before [the v1.8 storm wall update](https://www.fortnite.com/news/fortnitemares-update-1-8-patch-notes).
-* **Season 3 Remix** uses v3.6 (CL-4019403) and its own client settings. Players and KTB bots get 25% less bullet spread. Shotguns, snipers, SMGs, the LMG and the minigun keep their original spread. With depth of field enabled, aiming a sniper or Hunting Rifle moves the start of distant blur from 150 m to 500 m. Releasing aim restores normal focus. Launch it from **KTB Remix**. The regular Season 3 card still launches stock play.
+* **Season 3 Remix** requires only Season 3 v3.6 (CL-4019403). Its visual settings are built in. Seasons 1 and 2 can stay uninstalled. Players and KTB bots get 25% less bullet spread. Shotguns, snipers, SMGs, the LMG and the minigun keep their original spread. With depth of field enabled, aiming a sniper or Hunting Rifle moves the start of distant blur from 150 m to 500 m. Releasing aim restores normal focus. Launch it from **KTB Remix**. The regular Season 3 card still launches stock play.
 * **Chapter 2 with KTB bots** supports 26 specific builds from 11.00 through 14.00. Download the build, then select **Set up → Install runtime** on Windows or Linux. KTB verifies the chapter bundle and installs it under `runtimes/core-chapters` in the KTB root. This leaves Chapter 1 and its settings in place. If setup reports a pre-existing, incomplete bundle, close the chapter session and move that directory aside before retrying.
 * **Radarnite** covers other known changelists from 11.x through 19.x. Select **Set up → Install runtime** to download and verify [Radarnite 3.0.13](https://github.com/Radarnite/radarnite-launcher/releases/tag/v3.0.13). KTB keeps the portable runtime in `runtimes/radarnite`. Pressing Play links only the selected build into its library, without copying game files. KTB can also detect an existing default installation pointing to a folder of `CL-<number>` directories. Radarnite supplies its own bots. Match support for 16.x through 19.x is experimental. Keep Bots AI off for 17.50.
 * **Install only** means the build has no bundled match host. Use **Download** to install it. To reuse an existing copy, choose **Add local build** and select a folder containing both `Engine` and `FortniteGame`. Removing a local reference keeps the original files.
@@ -71,6 +71,8 @@ If the game closes mid-match, **Logs → Last client exit** shows the build, exi
 
 ### Install Manager
 
+**Changelog** opens the version’s release notes in your browser. The tooltip names the source. KTB uses Epic notes when available and community coverage for other releases. Several changelists can share one release. The early v1.1 certification build has no confirmed public notes.
+
 Select **Download** on another version to add it to **Downloads**. One installer runs at a time. Use the arrows to reorder the queue or **Next** to put a version first. **Download now** saves the active transfer's progress, starts your selection and puts the interrupted version next. If installation has reached a step that cannot be paused, the selection starts when that step finishes.
 
 The graph shows up to 90 seconds of transfer activity. Network speed counts newly received game data. Disk activity covers the reads and writes reported by the installer, including verification. Some steps, such as scanning, do not report byte counts. After restarting KTB, pending downloads appear paused until you resume them.
@@ -112,13 +114,26 @@ If an earlier version crashed and left a lock, first check Task Manager to make 
 
 On Windows and Linux, KTB registers the managed build in Core after extraction. Reinstalling a known build preserves its launch options. If Core is missing or another folder is already assigned, the game files stay installed. Open **Downloads → Needs attention** to retry registration or review the saved path in Manage. Deleting a build removes the entire managed folder, preserving Core settings and player accounts. Close that game and its servers before deleting. Unmanaged folders stay untouched.
 
+### Local backups
+
+Choose **Manage → Install manager → Archive** beside an installed build. KTB uses solid 7z compression with LZMA2 at the Ultra setting. Packing can take a while and needs room for both copies. **Downloads** shows progress and lets you cancel. The original stays in place while KTB checks the file list, tests the compressed data and records a SHA-256 checksum.
+
+To keep only the backup, choose **Free space** and confirm. KTB rechecks the backup against the original checksum in your launcher profile before removing the managed installation. Changes made to that installation since the backup will be lost. Imported folders stay untouched.
+
+**Restore** verifies the checksum and extracts the build into a temporary directory before putting it back under `builds`. A backup made in this launcher profile can be restored offline. A different profile also runs the normal malware scan and may need updated definitions. Keep `archives/CL-<number>/` intact, including both the `.7z` and `.sha256` files. You can also extract the 7z with a standard archive tool. To save another copy, move the existing backup folder elsewhere first.
+
+The backup includes files and logs inside the selected game folder. Keep it private. Account data, launcher settings and separate match runtimes live outside that folder. Classic Season 3 v3.6 and Remix use one backup.
+
 ### POI Duel
 
-1. Both players use the same Season 3 v3.6 build (CL-4019403), either classic or Remix. The host enables a local Battle Royale server in **Servers**, then chooses **Match controls → POI Duel**.
-2. The friend chooses **Servers → Play on → Join a friend** and connects to the host. [Host setup](../README.md#host-for-friends) covers remote access.
-3. Invite each other in the game lobby. The host and one friend select **Duos** with no custom key and both ready up. KTB assigns opposing teams and closes the match to bots and late joins.
+Use the updated KTB client with Season 3 v3.6 (CL-4019403), either classic or Remix. The host enables a local Battle Royale server in **Servers** and launches the game. Select **POI Duel** in the lobby’s limited-time mode slot and leave the custom key blank.
 
-Warmup waits up to two minutes for both opponents. A 12-second bus route crosses a random named location with eight seconds to jump. The storm starts just outside that location, gives you 75 seconds to loot and then closes in. Choose **Standard Duos** to go back to team play. Solo and custom queues keep their usual rules.
+- **Play alone.** Ready up by yourself to face exactly one bot. KTB never matches you with a stranger.
+- **Play against a friend.** Your friend uses the same build and connects through **Servers → Play on → Join a friend**. [Host setup](../README.md#host-for-friends) covers remote access. Form a party of two, select **POI Duel** and both ready up. You face each other without bots. Choose **Duos** instead to play as teammates.
+
+In a two-player party, warmup waits up to two minutes for both players. The match closes to late joins. A 12-second bus route crosses a random named location with eight seconds to jump. The map previews the storm circle while you’re on the bus. The circle fits the chosen location and holds for 75 seconds after the drop before it starts shrinking.
+
+The host’s **Match controls** prefer **POI Duel** by default. Choose **Normal rotation** to give the slot back to Core. An earlier explicit opt-out is preserved. The normal rotation also applies while no compatible server is free, during a locked live event or when the administrator has enabled Impact Duos, which uses the same slot. If a change hasn’t appeared yet, return to the lobby or reopen the game to refresh the playlist.
 
 The host needs the updated KTB server and backend adapter. Restart an older backend when idle. If you use local DLLs, update your `Core.dll` and any `Remix/Core.dll` override too. With a separate backend, keep `backend-duel.cjs` next to `backend-requeue.cjs` and use the preload command below.
 
@@ -143,15 +158,15 @@ npm ci --prefix desktop/packaging --ignore-scripts
 npm --prefix desktop run test:package
 ```
 
-For direct Play on Linux and Windows, install the .NET 10 SDK, Git, Bash and tar. Build the Windows session host first with `bash desktop/build-host.sh`. This compiles the hosting library at the pinned upstream revision and places the standalone helper and its license in `desktop/local/host/`. The Linux and Windows packagers include the helper, license and any bundled `KtbRemix.dll`. Remix uses that client for Season 3 v3.6 (CL-4019403) only and keeps the configured Core server and redirect. The stock client remains available through the regular Season 3 card. Set `KTB_REQUIRE_HOST=1` to fail a build if the helper is missing. Without it, the launcher can still manage an existing installation. No game, accounts, private fonts, logs or backend installation ship in these packages.
+For direct Play on Linux and Windows, install the .NET 10 SDK, Git, Bash and tar. Build the Windows session host first with `bash desktop/build-host.sh`. This compiles the hosting library at the pinned upstream revision and places the standalone helper and its license in `desktop/local/host/`. The Linux and Windows packagers include the helper, license and any bundled `KtbRemix.dll`. Both Season 3 v3.6 (CL-4019403) cards use the bundled client to label the POI Duel tile. Only the Remix card enables the additional gameplay and graphics changes. The regular card retains the standard rules and server selection. Set `KTB_REQUIRE_HOST=1` to fail a build if the helper is missing. Without it, the launcher can still manage an existing installation. No game, accounts, private fonts, logs or backend installation ship in these packages.
 
-To include Remix, build its client before packaging. The build uses Python 3.12 or newer and Git. On Windows, run `python remix/build.py` from a Visual Studio 2022 developer prompt with MSBuild, the v143 C++ tools and a Windows SDK. On Linux, put `clang` and `lld-link` on PATH and run `python3 remix/build.py --sdk /path/to/xwin` with an x64 xwin SDK containing `crt/` and `sdk/`.
+To include the POI Duel label and Remix, build the matching client before packaging. The build uses Python 3.12 or newer and Git. On Windows, run `python remix/build.py` from a Visual Studio 2022 developer prompt with MSBuild, the v143 C++ tools and a Windows SDK. On Linux, put `clang` and `lld-link` on PATH and run `python3 remix/build.py --sdk /path/to/xwin` with an x64 xwin SDK containing `crt/` and `sdk/`.
 
 The script stages the pinned [CoreV2](https://github.com/PongooDev/CoreV2/tree/1996ab25ba461037b0a60b6e1662cabf23d92394) and [MinHook](https://github.com/TsudaKageyu/minhook/tree/8af6b4acae5a9388fd742b56fa79ece89d96f823) commits in a temporary directory, then applies the files in `remix/`. For an offline build, pass `--source /path/to/CoreV2` with the MinHook submodule initialized. Only committed files at those revisions enter the build. Use `--check` to verify staging without compiling or writing outputs. By default the script writes `KtbRemix.dll` and `KtbRemix.NOTICES.txt` together in `desktop/local/host/`. Use `--out /path/to/KtbRemix.dll` for a separate output directory. Both files ship together on Windows and Linux.
 
 ### Trying Season 3 Remix
 
-Select **KTB Remix → Season 3 v3.6**. Download installs the required build if it is missing. **Manage** opens the same build settings as the regular Season 3 card. **Play** applies the Remix client for that session. Launch from **Chapter 1** for the original client.
+Select **KTB Remix → Season 3 v3.6**. Download installs the required build if it is missing. **Manage** opens the same build settings as the regular Season 3 card. **Play** enables the Remix changes for that session. Launch from **Chapter 1** for the original rules and graphics.
 
 Run by Default follows your existing sprint binding. Hold it to walk and release it to run. With Toggle Sprint enabled, press it once to walk and again to run. Your keys and game settings stay unchanged.
 
@@ -187,7 +202,7 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.14 Nix archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.14/KTB-0.1.0-beta.1.14-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
+The [beta-1.15 Nix archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.15/KTB-0.1.0-beta.1.15-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
 
 From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. The package accepts only `KtbHost.exe`, `LICENSE` and the optional Remix client, patched server in `bots/` and their licenses and notices from that directory.
 

@@ -12,6 +12,7 @@ function remixCard(){
  let action
  if(job?.key===b.id&&job.op==='download')action=act('remix-installs','Manage','blue')+act('pause-'+b.id,'<span></span><small></small>','play transfer-button')
  else if(transfer&&!b.installed)action=act('remix-installs','Manage','blue')+act('downloads',({paused:'Paused',failed:'Needs attention',active:'View download',pausing:'Pausing'})[transfer.status]||'Queued','play')
+ else if(!b.installed&&b.archive)action=act('remix-installs','Manage','blue')+act(b.partial?'remix-installs':'restore-'+b.id,'RESTORE','play')
  else if(!b.installed)action=act('version-'+b.id,icon('download')+(b.partial?' RESUME':' DOWNLOAD'),'play')
  else action=act('remix-manage','Manage','blue')+(managementOnly?act('reveal-'+b.id,'FINDER','play'):
   '<button class="'+style+'" data-remix-play data-act="remix-play">'+label+'</button>')

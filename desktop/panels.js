@@ -135,11 +135,14 @@ async function panelAction(a){
      footer.textContent=providerOf(build)==='linked'?'Checking linked launcher…':'Opening Radarnite…'
      return notify(await core('launch',build.id))
     }
+    const duel=id===remixBuildId?core('poi-duel').catch(()=>null):null
     const previous=await core('log','Launcher').catch(()=>'')
     const result=await core(build.remix?'launch-remix':'launch',build.id)
     if(window.ktb?.platform==='win32')await loadCore()
     if(startingBuild!==flight)return
-    notify(result)
+    const lobby=await duel
+    const oldBackend=lobby?.canHost&&lobby.enabled&&lobby.backendState==='outdated'
+    notify(oldBackend?'An older backend is still running. Restart it when idle to show POI Duel.':result)
     footer.textContent='Starting Fortnite…'
     let seenSession=false
     while(Date.now()-started<210000){
@@ -208,11 +211,12 @@ function matchPage(){
  if(liveGame?.chapterBackend)return formPage('Match controls',bots)
  return '<section class="page matches">'+heading('Match controls')+
   '<div class="columns"><div class="form" id="duel-panel">'+cap('Season 3 · v3.6 &amp; Remix')+
-  '<div class="duel-banner"><div><h2>POI Duel</h2><strong>1v1 &nbsp;·&nbsp; No bots</strong></div>'+
+  '<div class="duel-banner"><div><h2>POI Duel</h2><strong>1v1 &nbsp;·&nbsp; Bot or friend</strong></div>'+
   '<svg viewBox="0 0 170 100" aria-hidden="true"><circle cx="85" cy="50" r="44"/><path d="M15 81 155 19"/>'+
   '<path d="M139 17 158 18 146 33"/><circle cx="85" cy="50" r="5"/></svg></div>'+
-  '<p>One random location, a tight storm circle and a short bus ride. Last player standing wins.</p>'+
-  '<div id="duel-options" class="form" role="status">Reading Duos settings…</div></div>'+
+  '<p>A short bus ride drops you at a random location inside a tight storm circle. Choose <b>POI Duel</b> and leave the custom key blank.</p>'+
+  '<p>Ready up alone to face <b>one bot</b>. In a party of two, you fight <b>each other</b> without bots. No strangers can join. Choose <b>Duos</b> to play as teammates.</p>'+
+  '<div id="duel-options" class="form" role="status">Reading limited-time mode settings…</div></div>'+
   (prefs.host==='Join a friend'?'':bots)+'</div></section>'
 }
 async function duelPanel(choice){
@@ -228,22 +232,23 @@ async function duelPanel(choice){
   const result=await core('poi-duel',saving?{original:panel.dataset.enabled==='true',enabled:choice}:undefined)
   if(!panel.isConnected)return
   if(result.remote){
-   panel.innerHTML='<p>Have your host choose POI Duel here. Join their Season 3 v3.6 lobby, select Duos and ready up together.</p>'
+   panel.innerHTML='<p>Ask your host to enable POI Duel in Match controls. To duel your friend, join the same Season 3 v3.6 party and both ready up.</p>'
    return
   }
   const {enabled,backendState,canHost}=result
   panel.dataset.enabled=String(enabled)
   const message=!canHost?'Enable hosting and a Battle Royale server in Servers.':
-   backendState==='outdated'?'The running backend does not support POI Duel. Restart it with the latest KTB.':
+   backendState==='outdated'?'An older backend is still running. The lobby may show Playground. Restart the backend with the updated KTB when idle, then reopen the game.':
    backendState==='unavailable'?'Matchmaking did not respond. Check your local backend.':
-   backendState==='offline'?'Launch Season 3 v3.6 or Remix to start hosting.':
-   enabled&&backendState==='waiting'?'Waiting for a compatible v3.6 server. Launch Season 3 or Remix with the updated KTB server, then refresh.':
-   enabled?'POI Duel is on for your next Duos queue.':'Duos uses standard team rules.'
+   backendState==='offline'?'Start hosting Season 3 v3.6 or Remix to make POI Duel available.':
+   enabled&&backendState==='waiting'?'Normal rotation is active until a compatible v3.6 server and the slot are available.':
+   enabled&&backendState==='pvpOnly'?'You can duel a friend. Solo Duel needs a free v3.6 server with the updated KTB bots.':
+   enabled?'POI Duel is ready in the Season 3 limited-time mode slot.':'Season 3 is using its normal limited-time mode rotation.'
   panel.removeAttribute('role')
-  panel.innerHTML='<div class="tabs" role="group" aria-label="Season 3 Duos mode">'+
-    [[false,'Standard Duos'],[true,'POI Duel']].map(([value,label])=>
+  panel.innerHTML='<div class="tabs" role="group" aria-label="Season 3 limited-time mode slot">'+
+    [[false,'Normal rotation'],[true,'POI Duel']].map(([value,label])=>
      '<button data-act="duel-'+(value?'enable':'disable')+'" class="'+(enabled===value?'on':'')+'" aria-pressed="'+(enabled===value)+'">'+label+'</button>').join('')+
-    '</div><p>Have your friend choose <b>Servers → Join a friend</b> and connect to your server. Form a party of two in the lobby and ready up in <b>Duos</b>. In POI Duel you’ll be opponents.</p>'+
+    '</div><p>To duel a friend, have them connect via <b>Servers → Play on → Join a friend</b>. Form a party and both ready up. If the mode tile has not refreshed, return to the lobby or reopen the game.</p>'+
     '<div class="row"><span role="status">'+(saving?'Saved. ':'')+message+'</span>'+act('duel-reload','Refresh','blue')+'</div>'
   if(before?.startsWith('duel-'))panel.querySelector('[data-act="'+before+'"]')?.focus({preventScroll:true})
  }catch(e){
