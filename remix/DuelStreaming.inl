@@ -36,11 +36,13 @@ namespace DuelStreaming
             auto loaded = Flag(type, L"bShouldBeLoaded");
             auto visible = Flag(type, L"bShouldBeVisible");
             auto block = Flag(type, L"bShouldBlockOnLoad");
-            if (!index || index->ElementSize != sizeof(int32_t) || !loaded || !visible ||
-                !block || block->GetPropertyValue_InContainer(stream)) return false;
-            lod = *index->ContainerPtrToValuePtr<int32_t>(stream);
-            load = loaded->GetPropertyValue_InContainer(stream);
-            show = visible->GetPropertyValue_InContainer(stream);
+            if (block && block->GetPropertyValue_InContainer(stream)) return false;
+            if (index && index->ElementSize == sizeof(int32_t))
+                lod = *index->ContainerPtrToValuePtr<int32_t>(stream);
+            ULevel* level = stream->LoadedLevel;
+            load = loaded ? loaded->GetPropertyValue_InContainer(stream) : level != nullptr;
+            show = visible ? visible->GetPropertyValue_InContainer(stream) :
+                (level && ULevel::HasIsVisible() && level->bIsVisible);
             return lod >= -1;
         }
 
@@ -51,12 +53,12 @@ namespace DuelStreaming
             auto level = stream->FindFunction(FName(L"SetLevelLODIndex", FNAME_Find));
             auto loading = stream->FindFunction(FName(L"SetShouldBeLoaded", FNAME_Find));
             auto visibility = stream->FindFunction(FName(L"SetShouldBeVisible", FNAME_Find));
-            if (!level || !loading || !visibility) return false;
+            if (!loading || !visibility) return false;
             Reflection::FParams a(level), b(loading), c(visibility);
-            if (!a.Set(a.Has(L"LODIndex") ? L"LODIndex" : L"InLODIndex", lod) ||
-                !b.Set(b.Has(L"bShouldBeLoaded") ? L"bShouldBeLoaded" : L"bInShouldBeLoaded", load) ||
+            if (!b.Set(b.Has(L"bShouldBeLoaded") ? L"bShouldBeLoaded" : L"bInShouldBeLoaded", load) ||
                 !c.Set(c.Has(L"bInShouldBeVisible") ? L"bInShouldBeVisible" : L"bShouldBeVisible", show)) return false;
-            return a.Call(stream) && b.Call(stream) && c.Call(stream);
+            if (level && a.Set(a.Has(L"LODIndex") ? L"LODIndex" : L"InLODIndex", lod)) a.Call(stream);
+            return b.Call(stream) && c.Call(stream);
         }
     };
 
@@ -68,6 +70,44 @@ namespace DuelStreaming
         Flags before;
     };
 
+    // At the second drop 3.6 can unload the old grid without registering the
+    // local pawn as a new streaming source. Re-evaluate only this foundation,
+    // using the game's own package name, transform and visibility reporting.
+    // Never leave distance streaming disabled between ticks or load the map.
+    struct PlotDistanceScope
+    {
+        IConsoleVariable* setting = nullptr;
+
+        explicit PlotDistanceScope(bool retry)
+        {
+            if (!retry || !Natives::IConsoleManager_Singleton || !*Natives::IConsoleManager_Singleton) return;
+            if (Natives::IConsoleManager_FindConsoleVariableIndex < 0 && !Finder::ResolveConsoleManager()) return;
+            auto cvar = IConsoleManager::Get().FindConsoleVariable(L"Athena.BuildingFoundationStreamingEnabled");
+            if (cvar && cvar->GetInt() == 1)
+            {
+                setting = cvar;
+                setting->SetWithCurrentPriority(0);
+            }
+        }
+
+        ~PlotDistanceScope()
+        {
+            if (setting && setting->GetInt() == 0) setting->SetWithCurrentPriority(1);
+        }
+    };
+
+    static bool NotifyPlot(ABuildingFoundation* plot, bool retry)
+    {
+        auto fn = plot->FindFunction(FName(L"OnRep_LevelToStream", FNAME_Find));
+        if (!fn || !fn->HasAnyFunctionFlags(FUNC_Native) || fn->HasAnyFunctionFlags(FUNC_Net)) return false;
+        // Use the reflected fields. 3.6's client does not resolve NumParms.
+        for (auto arg = fn->GetChildProperties(); arg; arg = arg->Next)
+            if (arg->GetClass()->HasAnyCastFlag(CASTCLASS_UProperty) && (arg->PropertyFlags & CPF_Parm)) return false;
+        Reflection::FParams call(fn);
+        PlotDistanceScope distance(retry);
+        return call.Call(plot);
+    }
+
     struct Flight
     {
         TWeakObjectPtr<UWorld> world;
@@ -76,6 +116,7 @@ namespace DuelStreaming
         TWeakObjectPtr<AFortSafeZoneIndicator> circle;
         int round = -1, pass = 0, grids = 0, plots = 0, visible = 0, requested = 0;
         bool athena = false;
+        int stage = -1, missing = 0, detached = 0, refused = 0;
         FVector center{};
         float range = 0.f;
         double started = 0.;
@@ -106,8 +147,8 @@ namespace DuelStreaming
             }
         }
 
-        // One notification per plot per flight. LevelToStream is replicated
-        // with this notify, whereas LevelStreamInfo exists only on this client.
+        // A notification before possession can do nothing. Allow one further
+        // attempt per missing plot when the pawn arrives and one on landing.
         bool Visit(ABuildingFoundation* plot, UWorld* w)
         {
             if (!plot || plot->GetWorld() != w || !Near(plot, center, range)) return false;
@@ -123,28 +164,30 @@ namespace DuelStreaming
             else ++plots;
             ULevelStreaming* stream = plot->LevelStreamInfo;
             bool touched = false;
-            if (!stream && std::none_of(notified.begin(), notified.end(), [plot](const auto& p) { return p.Get() == plot; }))
+            auto registered = [w](ULevelStreaming* level) {
+                return level && !level->IsPendingKill() &&
+                    static_cast<const TArray<ULevelStreaming*>&>(w->StreamingLevels).Contains(level);
+            };
+            if (!registered(stream) && std::none_of(notified.begin(), notified.end(), [plot](const auto& p) { return p.Get() == plot; }))
             {
-                auto fn = plot->FindFunction(FName(L"OnRep_LevelToStream", FNAME_Find));
-                if (!fn || fn->NumParms != 0 || !fn->HasAnyFunctionFlags(FUNC_Native) || fn->HasAnyFunctionFlags(FUNC_Net)) return false;
                 notified.emplace_back(plot);
-                Reflection::FParams call(fn);
-                touched = call.Call(plot);
+                touched = NotifyPlot(plot, stage > 0);
                 if (plot->IsPendingKill() || plot->LevelToStream != package) return touched;
                 stream = plot->LevelStreamInfo;
             }
-            if (!stream || stream->IsPendingKill() ||
-                !static_cast<const TArray<ULevelStreaming*>&>(w->StreamingLevels).Contains(stream)) return touched;
+            if (!stream) { ++missing; return touched; }
+            if (!registered(stream)) { ++detached; return touched; }
+            ULevel* level = stream->LoadedLevel;
+            const bool shown = level && ULevel::HasIsVisible() && level->bIsVisible;
             Flags before;
-            if (!before.Read(stream)) return touched;
-            if (before.Full())
+            if (!before.Read(stream)) { ++refused; return touched; }
+            if (before.Full() && (shown || !stage))
             {
-                ULevel* level = stream->LoadedLevel;
-                if (level && ULevel::HasIsVisible() && level->bIsVisible) ++visible;
+                if (shown) ++visible;
                 return touched;
             }
-            if (!Flags{}.Apply(stream)) return touched;
-            if (std::none_of(changed.begin(), changed.end(), [stream](const Change& c) { return c.stream.Get() == stream; }))
+            if (!Flags{}.Apply(stream)) { ++refused; return touched; }
+            if (!before.Full() && std::none_of(changed.begin(), changed.end(), [stream](const Change& c) { return c.stream.Get() == stream; }))
                 changed.push_back({plot, stream, package, before});
             ++requested;
             return true;
@@ -162,6 +205,7 @@ namespace DuelStreaming
                 round = score;
                 range = 0.f;
                 started = now;
+                stage = -1;
                 pending.clear();
                 notified.clear();
                 pass = 0;
@@ -186,15 +230,34 @@ namespace DuelStreaming
             }
             if (circle.Get() != zone) return;
             if (release) ReleaseOutside(w);
+            auto pawn = pc->GetPawn();
+            int currentStage = 0;
+            if (pawn && pawn->GetWorld() == w && !pawn->IsPendingKill())
+            {
+                auto flyingFlag = Flag(pawn->GetClass(), L"bIsSkydiving");
+                auto chute = Flag(pawn->GetClass(), L"bIsParachuteOpen");
+                const bool falling = (flyingFlag && flyingFlag->GetPropertyValue_InContainer(pawn)) ||
+                    (chute && chute->GetPropertyValue_InContainer(pawn));
+                currentStage = falling || now - started < 13. ? 1 : 2;
+            }
+            const bool changedStage = currentStage > stage;
+            if (changedStage)
+            {
+                stage = currentStage;
+                pending.clear();
+                notified.clear();
+            }
             // Recollect a few times to include nested foundations that appear
             // only after their parent POI loads. Never flush or pin a level.
             static constexpr double times[] = {0., 2., 7., 13., 23., 42., 67.};
-            if (pass >= static_cast<int>(sizeof(times) / sizeof(*times)) || now - started < times[pass]) return;
+            if (!changedStage && pending.empty() &&
+                (pass >= static_cast<int>(sizeof(times) / sizeof(*times)) || now - started < times[pass])) return;
             if (pending.empty())
             {
                 auto type = ABuildingFoundation::StaticClass();
                 if (!type) return;
                 grids = plots = visible = requested = 0;
+                missing = detached = refused = 0;
                 for (auto actor : UGameplayStatics::GetAllActorsOfClass(w, type))
                     if (actor && !actor->IsPendingKill()) pending.emplace_back(static_cast<ABuildingFoundation*>(actor));
             }
@@ -208,8 +271,8 @@ namespace DuelStreaming
             if (pending.empty())
             {
                 ++pass;
-                Log::Info(L"KTB: POI Duel return {} stream pass {}: {} terrain, {} plots, {} visible, {} requested, {} notified",
-                    round + 1, pass, grids, plots, visible, requested, notified.size());
+                Log::Info(L"KTB: POI Duel return {} stream pass {} stage {}: {} terrain, {} plots, {} visible, {} requested, {} notified, {} missing, {} detached, {} refused",
+                    round + 1, pass, stage, grids, plots, visible, requested, notified.size(), missing, detached, refused);
             }
         }
     };

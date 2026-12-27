@@ -47,11 +47,20 @@ namespace DuelJump
     static UFunction* FindJump(APlayerController* pc)
     {
         auto fn = pc->FindFunction(FName(L"ServerAttemptAircraftJump", FNAME_Find));
-        if (!fn || !fn->HasAnyFunctionFlags(FUNC_NetServer) || !fn->HasAnyFunctionFlags(FUNC_Net)
-            || fn->NumParms != 1 || fn->ParmsSize != sizeof(FRotator)) return nullptr;
+        if (!fn || !fn->HasAnyFunctionFlags(FUNC_Native) || !fn->HasAnyFunctionFlags(FUNC_NetServer)
+            || !fn->HasAnyFunctionFlags(FUNC_Net)) return nullptr;
+        // CL-4019403's client keeps Core's legacy NumParms/ParmsSize layout.
+        // On this build the old count slot contains the argument byte size.
+        // Validate the reflected parameters directly, just as FParams does.
         auto rot = static_cast<UStructProperty*>(Field(fn, L"ClientRotation", CASTCLASS_UStructProperty));
-        if (!rot || rot->GetOffset_ForInternal() != 0 || rot->GetSize() != sizeof(FRotator) || !rot->Struct
-            || rot->Struct->GetFName() != FName(L"Rotator", FNAME_Find)) return nullptr;
+        if (!rot || (rot->PropertyFlags & (CPF_Parm | CPF_ReturnParm)) != CPF_Parm
+            || rot->GetOffset_ForInternal() != 0 || rot->ArrayDim != 1 || rot->ElementSize != sizeof(FRotator)
+            || !rot->Struct || rot->Struct->GetFName() != FName(L"Rotator", FNAME_Find)) return nullptr;
+        for (auto arg = fn->GetChildProperties(); arg; arg = arg->Next)
+        {
+            if (arg->GetClass()->HasAnyCastFlag(CASTCLASS_UProperty) && (arg->PropertyFlags & CPF_Parm)
+                && arg != rot) return nullptr;
+        }
         return fn;
     }
 
@@ -68,17 +77,18 @@ namespace DuelJump
 
     static void Tick(APlayerController* pc)
     {
-        if (!pc || pc->GetPawn()) { ready = false; return; }
+        if (!pc || pc->GetPawn()) { ready = false; pending = 0.; return; }
         int ours = 0, theirs = 0;
         if (!PoiDuel::ReadScore(pc, ours, theirs) || ours + theirs == 0 || ours >= 10 || theirs >= 10)
         {
             ready = false;
+            pending = 0.;
             return;
         }
         auto world = Natives::GWorld ? static_cast<UWorld*>(GWorld) : nullptr;
         auto state = world && pc->GetWorld() == world ? Cast<AFortGameStateAthena>(world->GetGameState()) : nullptr;
         auto bus = state && state->GamePhase == EAthenaGamePhase::GetAircraft() ? state->GetAircraft(0) : nullptr;
-        if (!bus || bus->IsPendingKill() || !AFortAthenaAircraft::HasDropTimes()) { ready = false; return; }
+        if (!bus || bus->IsPendingKill() || !AFortAthenaAircraft::HasDropTimes()) { ready = false; pending = 0.; return; }
         const bool changed = aircraft.Get() != bus || owner.Get() != pc;
         if (changed)
         {
@@ -89,8 +99,10 @@ namespace DuelJump
             keyDown = pc->FindFunction(FName(L"IsInputKeyDown", FNAME_Find));
             jump = FindJump(pc);
             ReadBindings(pc);
-            if (!keyDown || !jump) Log::Error(L"KTB: POI Duel returning passenger jump input unavailable");
-            else Log::Info(L"KTB: POI Duel return flight, {}", hint);
+            if (!keyDown) Log::Error(L"KTB: POI Duel missing IsInputKeyDown");
+            if (!jump) Log::Error(L"KTB: POI Duel missing or incompatible ServerAttemptAircraftJump(ClientRotation)");
+            if (!keyDown || !jump) return;
+            Log::Info(L"KTB: POI Duel return flight, {}", hint);
         }
         if (!keyDown || !jump) return;
         bool down = false;
@@ -117,13 +129,13 @@ namespace DuelJump
         if (!ready) { pending = 0.; return; }
         if (pressed && !pending && now >= nextRequest)
         {
-            // Give the ordinary jump handling a chance to possess first on
-            // clients where boarding worked. A held key never repeats.
-            Reflection::FParams riding(pc->FindFunction(FName(L"IsInAircraft", FNAME_Find)));
-            pending = now + (riding.Call(pc) && riding.Take<bool>(L"ReturnValue") ? .10 : 0.);
+            // On return flights the normal input can still be active even
+            // when IsInAircraft() is false. Let native possession win first.
+            pending = now + .10;
         }
         if (!pending || now < pending) return;
         pending = 0.;
+        if (pc->GetPawn()) return;
         nextRequest = now + .4;
         const FRotator rotation = pc->ControlRotation;
         Reflection::FParams request(jump);
