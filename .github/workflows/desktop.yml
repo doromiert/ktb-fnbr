@@ -65,12 +65,14 @@ jobs:
           python-version: '3.13'
       - uses: microsoft/setup-msbuild@v2
       - run: python remix/build.py
+      - run: ./desktop/build-bots.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: ktb-remix
           path: |
             desktop/local/host/KtbRemix.dll
             desktop/local/host/KtbRemix.NOTICES.txt
+            desktop/local/host/bots/
           if-no-files-found: error
           retention-days: 1
 
@@ -114,10 +116,6 @@ jobs:
         with:
           name: ktb-remix
           path: desktop/local/host
-      - uses: microsoft/setup-msbuild@v2
-        if: matrix.target == 'windows'
-      - if: matrix.target == 'windows'
-        run: ./desktop/build-bots.ps1
       - run: npm ci --prefix desktop/packaging --ignore-scripts --no-audit --no-fund
       - run: npm --prefix desktop run test:package
       - name: Check mirror selection, integrity and malware scan gates
@@ -146,6 +144,8 @@ jobs:
           test -s LICENSE
           test -s KtbRemix.dll
           test -s KtbRemix.NOTICES.txt
+          test -s bots/Core.dll
+          test -s bots/LICENSE
       - uses: actions/upload-artifact@v4
         with:
           name: ktb-${{ matrix.target }}
@@ -176,3 +176,5 @@ jobs:
           test -s result/share/ktb/desktop/local/host/KtbRemix.dll
           test -s result/share/ktb/desktop/local/host/KtbRemix.NOTICES.txt
           test -s result/share/ktb/desktop/local/host/LICENSE
+          test -s result/share/ktb/desktop/local/host/bots/Core.dll
+          test -s result/share/ktb/desktop/backend-duel.cjs

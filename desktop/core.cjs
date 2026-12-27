@@ -138,6 +138,7 @@ module.exports=(win,protonPaths,transfers)=>{
     case 'config':return await config()
     case 'session':return await currentGame()
     case 'stop':return await require('./session.cjs').stop(local,arg)
+    case 'poi-duel':return await require('./poi-duel.cjs').configure(root,local,await current(),arg)
     case 'match':{
      const port=await currentPort()
      return await require('./match.cjs').match(arg,fetch,port===5596?null:p.join(local,'PrivateBots'),port)

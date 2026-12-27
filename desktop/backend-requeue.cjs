@@ -5,6 +5,7 @@ const {register,registerHooks}=require('node:module')
 const {isMainThread}=require('node:worker_threads')
 const {pathToFileURL}=require('node:url')
 const {realpathSync}=require('node:fs')
+const duel=require('./backend-duel.cjs')
 
 // Core-Backend 35ae56f follows an earlier party member for two minutes.
 // In 3.6 a solo player can request a new match while still spectating.
@@ -38,7 +39,7 @@ if(isMainThread&&target){
  if(registerHooks){
   registerHooks({load(url,context,next){
    const result=next(url,context)
-   return url===target?patch(result):result
+   return duel.patch(url,url===target?patch(result):result)
   }})
  }else{
   // Node 22 before 22.15 supports only asynchronous module hooks.
@@ -47,5 +48,5 @@ if(isMainThread&&target){
 }
 exports.load=async function(url,context,next){
  const result=await next(url,context)
- return url===target?patch(result):result
+ return duel.patch(url,url===target?patch(result):result)
 }

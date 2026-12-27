@@ -1,4 +1,4 @@
-# KTB desktop · beta-1.13
+# KTB desktop · beta-1.14
 
 For development, run `./preview` or `./preview --fullscreen` from this directory. The Linux development installation expects Electron and the local KTB runtime in `$KTB_HOME` (defaults to `~/Games/Fortnite-S1`). Set `KTB_CORE` to override the Core data directory.
 
@@ -112,6 +112,20 @@ If an earlier version crashed and left a lock, first check Task Manager to make 
 
 On Windows and Linux, KTB registers the managed build in Core after extraction. Reinstalling a known build preserves its launch options. If Core is missing or another folder is already assigned, the game files stay installed. Open **Downloads → Needs attention** to retry registration or review the saved path in Manage. Deleting a build removes the entire managed folder, preserving Core settings and player accounts. Close that game and its servers before deleting. Unmanaged folders stay untouched.
 
+### POI Duel
+
+1. Both players use the same Season 3 v3.6 build (CL-4019403), either classic or Remix. The host enables a local Battle Royale server in **Servers**, then chooses **Match controls → POI Duel**.
+2. The friend chooses **Servers → Play on → Join a friend** and connects to the host. [Host setup](../README.md#host-for-friends) covers remote access.
+3. Invite each other in the game lobby. The host and one friend select **Duos** with no custom key and both ready up. KTB assigns opposing teams and closes the match to bots and late joins.
+
+Warmup waits up to two minutes for both opponents. A 12-second bus route crosses a random named location with eight seconds to jump. The storm starts just outside that location, gives you 75 seconds to loot and then closes in. Choose **Standard Duos** to go back to team play. Solo and custom queues keep their usual rules.
+
+The host needs the updated KTB server and backend adapter. Restart an older backend when idle. If you use local DLLs, update your `Core.dll` and any `Remix/Core.dll` override too. With a separate backend, keep `backend-duel.cjs` next to `backend-requeue.cjs` and use the preload command below.
+
+### Bot settings
+
+In regular bot matches, **jeyphr** starts with a rocket launcher, reloads normally and never runs out of reserve rockets. This bot only picks up health and shield items. Players who pick up a dropped launcher use their own ammunition.
+
 Use Match controls to read and update bot count, skill, aggression, team fill, health, shields and quest credit on the running local backend. Keep the default of 100 for a regular match. For an experimental larger match, set Bot limit to 101–300 and save before warmup. This sets the total number of humans and bots on the patched local KTB server. Solo, Duos and Squads keep their original team sizes. Lower per-mode overrides still apply. Return to 100 to clear the local override. See [large matches](../patches/README.md#experimental-large-matches). Servers can select the local backend or save a friend's `host:port` for the next launch. This does not open ports, configure a relay or change firewall rules. On Linux, Settings saves Gamescope graphics options for the next launch.
 
 KTB uses local season art when available. Otherwise it requests season artwork from Epic’s CDN and the [text-free Season 2 holiday artwork](https://wallpaper.dog/large/17116674.jpg) from a third-party mirror. The URLs are in `art.json`. Offline tiles still show the season and available actions. The release packages exclude local artwork, the map image and the Burbank font. The elimination map falls back to a coordinate grid.
@@ -153,7 +167,7 @@ With Core's local DLL provider, you can put a matching Remix server at `Remix/Co
 
 At the Tilted Towers underpass, the upper road slab casts a black rectangle onto itself. Remix excludes that one instance from distance-field lighting. Normal shadows and the lower road stay unchanged.
 
-**Requeue** appears to the right of **Return to Lobby** after elimination. Core can otherwise send an early solo requeue back to the same match for up to two minutes. KTB loads `desktop/backend-requeue.cjs` when it starts a managed or folder backend for Remix, or starts the local Linux backend service. The adapter targets Core-Backend `35ae56f` and skips the old assignment only for solo players in v3.6 outside custom matches. It leaves installed backend files intact.
+**Requeue** appears to the right of **Return to Lobby** after elimination. Core can otherwise send an early solo requeue back to the same match for up to two minutes. KTB loads `desktop/backend-requeue.cjs` when it starts a managed or folder backend for Season 3 v3.6, or starts the local Linux backend service. The adapter targets Core-Backend `35ae56f` and skips the old assignment only for solo players in v3.6 outside custom matches. It leaves installed backend files intact.
 
 KTB leaves independently running servers alone. To enable the same handling on a separate Core host, run `node --require /path/to/desktop/backend-requeue.cjs src/main.js --data /path/to/data` from the Core-Backend directory with your usual data path. The startup log reports whether KTB recognized the matchmaking service.
 
@@ -161,7 +175,7 @@ To check the portable behavior tests from the project root, run `c++ -std=c++20 
 
 ### Package formats
 
-For the Windows server, run `./desktop/build-bots.ps1` from a clean checkout in a Visual Studio 2022 developer PowerShell with Python 3, Git, MSVC v143 and the Windows SDK installed. It builds the pinned CoreV2 checkout with KTB’s patch. Set `KTB_REQUIRE_BOTS=1` and `KTB_REQUIRE_HOST=1` for Windows releases. Distribute the corresponding patched source and licenses with the build.
+For the server bundled on Windows and Linux, run `./desktop/build-bots.ps1` from a clean checkout in a Visual Studio 2022 developer PowerShell with Python 3, Git, MSVC v143 and the Windows SDK installed. It builds the pinned CoreV2 checkout with KTB’s patch. Set `KTB_REQUIRE_BOTS=1` and `KTB_REQUIRE_HOST=1` for Windows and Linux releases. Distribute the corresponding patched source and licenses with the build.
 
 | Platform | Build on that platform | Output |
 | --- | --- | --- |
@@ -173,9 +187,9 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.13 Nix archive, revision 1](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.13/KTB-0.1.0-beta.1.13-r1-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
+The [beta-1.14 Nix archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.14/KTB-0.1.0-beta.1.14-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
 
-From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. The package accepts only `KtbHost.exe`, `LICENSE` and the optional Remix client and notices from that directory.
+From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. The package accepts only `KtbHost.exe`, `LICENSE` and the optional Remix client, patched server in `bots/` and their licenses and notices from that directory.
 
 ```sh
 bash desktop/build-host.sh

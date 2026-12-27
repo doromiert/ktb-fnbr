@@ -9,9 +9,13 @@ let
   runtime = if ktbHost == null then null else builtins.path {
     path = ktbHost;
     name = "ktb-session-host";
-    filter = path: type: type == "regular" && builtins.elem (baseNameOf path) [
-      "KtbHost.exe" "LICENSE" "KtbRemix.dll" "KtbRemix.NOTICES.txt"
-    ];
+    filter = path: type:
+      let rel = lib.removePrefix (toString ktbHost + "/") path;
+      in if type == "directory" then rel == "bots"
+        else type == "regular" && builtins.elem rel [
+          "KtbHost.exe" "LICENSE" "KtbRemix.dll" "KtbRemix.NOTICES.txt"
+          "bots/Core.dll" "bots/LICENSE" "bots/MinHook.txt" "bots/Memcury.txt"
+        ];
   };
   artwork = if localArt == null then null else builtins.path {
     path = localArt;

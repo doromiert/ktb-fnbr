@@ -216,8 +216,11 @@ module.exports={direct,linuxArgs,ensureBackend,ensureChapterBackend,hostRunning}
 // versioned runtime directory before the app hands the process to systemd.
 async function persistentHost(root,desktop=__dirname){
  const {createHash,randomUUID}=require('node:crypto')
- const files=['local/host/KtbHost.exe','local/host/LICENSE','start-linux','../launch-in-steam','backend-requeue.cjs']
+ const files=['local/host/KtbHost.exe','local/host/LICENSE','start-linux','../launch-in-steam','backend-requeue.cjs','backend-duel.cjs']
  if(await bundledRemix(p.join(desktop,files[0])))files.push('local/host/KtbRemix.dll')
+ const bots='local/host/bots'
+ const hasServer=await fs.stat(p.join(desktop,bots,'Core.dll')).then(s=>s.isFile(),e=>{if(e.code!=='ENOENT')throw e;return false})
+ if(hasServer)for(const name of ['Core.dll','LICENSE','MinHook.txt','Memcury.txt'])files.push(bots+'/'+name)
  const hash=createHash('sha256')
  for(const rel of files){
   for await(const part of require('node:fs').createReadStream(p.join(desktop,rel)))hash.update(part)
@@ -225,7 +228,7 @@ async function persistentHost(root,desktop=__dirname){
  const dir=p.join(root,'cache','ktb-session',hash.digest('hex'))
  const dest=p.join(dir,'desktop')
  const tmp=dir+'.'+randomUUID()
- await fs.mkdir(p.join(tmp,'desktop/local/host'),{recursive:true})
+ await fs.mkdir(p.join(tmp,'desktop',hasServer?bots:'local/host'),{recursive:true})
  try{
   for(const name of files)await fs.copyFile(p.join(desktop,name),p.join(tmp,'desktop',name))
   await fs.chmod(p.join(tmp,'desktop/start-linux'),0o755)

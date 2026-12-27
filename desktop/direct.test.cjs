@@ -109,7 +109,7 @@ test('AppImage preserves the optional client across unmounts and versions it wit
  await fs.mkdir(host,{recursive:true})
  for(const name of ['KtbHost.exe','LICENSE','Core.dll'])await fs.writeFile(p.join(host,name),name)
  await fs.writeFile(p.join(desktop,'start-linux'),'launcher')
- await fs.copyFile(p.join(__dirname,'backend-requeue.cjs'),p.join(desktop,'backend-requeue.cjs'))
+ for(const name of ['backend-requeue.cjs','backend-duel.cjs'])await fs.copyFile(p.join(__dirname,name),p.join(desktop,name))
  await fs.writeFile(p.join(root,'launch-in-steam'),'steam script')
  const stock=await persistentHost(root,desktop)
  assert.deepEqual((await fs.readdir(p.dirname(stock.host))).sort(),['KtbHost.exe','LICENSE'])
@@ -124,7 +124,7 @@ test('AppImage preserves the optional client across unmounts and versions it wit
  await fs.unlink(client)
  for(const [session,version] of [[first,'version one'],[second,'version two']]){
   assert.equal(await fs.readFile(p.join(p.dirname(session.host),'KtbRemix.dll'),'utf8'),version)
-  assert.equal(await fs.readFile(p.join(p.dirname(session.script),'backend-requeue.cjs'),'utf8'),await fs.readFile(p.join(__dirname,'backend-requeue.cjs'),'utf8'))
+  for(const name of ['backend-requeue.cjs','backend-duel.cjs'])assert.equal(await fs.readFile(p.join(p.dirname(session.script),name),'utf8'),await fs.readFile(p.join(__dirname,name),'utf8'))
  }
 })
 test('Windows uses the headless host and refuses to replace a live client',async t=>{

@@ -45,10 +45,10 @@ function stage(root, destination, platform, hostDir) {
       const files=['KtbHost.exe','LICENSE']
       if (fs.existsSync(path.join(base,'KtbRemix.dll'))) files.push('KtbRemix.dll','KtbRemix.NOTICES.txt')
       for (const file of files) copy(file,'desktop/local/host/'+file,base)
-      if (platform==='win32' && fs.existsSync(path.join(base,'bots'))) {
+      if (fs.existsSync(path.join(base,'bots'))) {
         for (const file of ['Core.dll','LICENSE','MinHook.txt','Memcury.txt'])
           copy('bots/'+file,'desktop/local/host/bots/'+file,base)
-      } else if (platform==='win32' && process.env.KTB_REQUIRE_BOTS==='1') {
+      } else if (process.env.KTB_REQUIRE_BOTS==='1') {
         throw new Error('Missing KTB server. Run desktop/build-bots.ps1 first.')
       }
     } else if (process.env.KTB_REQUIRE_HOST==='1') {

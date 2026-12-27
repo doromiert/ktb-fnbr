@@ -2,7 +2,7 @@
 
 Play Season 3 Remix and classic private matches with friends or bots. KTB manages builds, local hosting, graphics and match controls. **Friends need the same Fortnite build.** Windows and Linux players can use the same host.
 
-**[Download beta 1.13 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.13)** · [Launcher setup and controls](desktop/README.md)
+**[Download beta 1.14 for Windows, Linux or macOS](https://github.com/doromiert/ktb-fnbr/releases/tag/beta-1.14)** · [Launcher setup and controls](desktop/README.md)
 
 Windows sets up Core automatically and includes the patched Chapter 1 server. Linux needs initial Core setup. The macOS apps support management only. For later seasons, see [chapter support](desktop/README.md#chapter-support).
 
@@ -24,7 +24,7 @@ On Windows 10 or 11 x64, open the portable EXE, download a version and click **P
 
 The bundled host downloads the required components from Core and Node.js on first use. Keep the internet connection active and watch the footer for progress. New profiles start with one local Battle Royale server, a generated player name and a random password stored in Core’s local settings. You can change these in **Player profile**. KTB keeps existing Core accounts and connections.
 
-On the default Windows host, Play selects KTB’s advanced bots. The default bot limit is **100** with opponents forced on, **0 seconds** gathering parties and **10 seconds** of island warmup. A standard Solo match has room for 99 bots plus you. The local backend grants every player the cosmetics available for their build. See [Windows defaults and upgrades](desktop/README.md#windows-local-matches) for overrides.
+On the default Windows or Linux host, Play selects KTB’s advanced bots. The default bot limit is **100** with opponents forced on, **0 seconds** gathering parties and **10 seconds** of island warmup. A standard Solo match has room for 99 bots plus you. The local backend grants every player the cosmetics available for their build. See [Windows defaults and upgrades](desktop/README.md#windows-local-matches) for overrides.
 
 To join a friend, choose **Servers → Play on → Join a friend**, enter the host address and save the connection before pressing **Play**.
 
@@ -73,6 +73,12 @@ On a fresh Windows profile, **Play** already starts one local Battle Royale serv
 1. Keep remote access off. Under **Servers**, enable a single Battle Royale server for the selected build. Wait for **Server ready**. Initial server assets may take time to download.
 2. In Core's local **Admin panel**, configure Battle Royale bots and difficulty if desired. Set the player AI count above zero for opponents. Team fill is a separate setting.
 3. Press **Play**, choose Battle Royale, select Solos and ready up. For the optional [voice teammate](voice/README.md), use a patched host and Duos with Fill. Voice is off by default. It can send transcripts and game state to Codex and consume your allowance.
+
+## POI Duel
+
+For a private 1v1, the host selects **Match controls → POI Duel**. Join the same Season 3 v3.6 lobby, form a party of two and ready up in **Duos** with no custom key. You land as opponents at one random named location. [See the setup and rules](desktop/README.md#poi-duel).
+
+In regular bot matches, **jeyphr** carries a rocket launcher with unlimited reserve rockets and only picks up health and shield items.
 
 ## Host for friends
 

@@ -190,6 +190,21 @@ dialog:has(.source-picker) .transfer-actions .blue:last-child:hover{background:#
 .match-note,#bot-panel [role=status]{font-size:.77em;color:#d4e5ff;line-height:1.35;margin:.35em 0}
 #bot-panel .setting{padding:.49em .85em}
 #bot-panel .setting input[type=number]{width:7em}
+#duel-panel{background:#091d44cc}
+.duel-banner{display:flex;align-items:center;justify-content:space-between;padding:.8em 1.15em;background:linear-gradient(112deg,#123574,#146cc2 64%,#04bddd)}
+.duel-banner h2{margin:0;font:400 2.85em/1 var(--title);text-transform:uppercase;letter-spacing:.02em}
+.duel-banner strong{color:var(--yellow);font-size:.9em;text-transform:uppercase}
+.duel-banner svg{width:37%;max-width:10em;stroke:#e5faff;stroke-width:2;fill:#0a377340}
+.duel-banner path{stroke:var(--yellow);stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.duel-banner path:first-of-type{stroke-dasharray:6 6}
+.duel-banner circle:last-child{fill:white}
+#duel-panel p,#duel-options .row{margin:.65em 1.2em;line-height:1.35;font-size:.88em;color:#d4e5ff}
+#duel-options .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:.2em 1em}
+#duel-options .tabs button{padding:.55em .25em}
+#duel-options .tabs button:not(.on):not(:hover){background:#355785}
+#duel-options .blue{width:auto;justify-self:start}
+#duel-options .row{gap:.7em;margin-bottom:1.15em}
+#duel-options [role=status]{color:white}
 .form .row:has(>.play){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin-top:.5em}
 .form .row:has(>.play)>button{min-width:0;margin:0;padding:0 .45em;height:1.86em;display:flex;align-items:center;justify-content:center;font:400 1.4em/1 var(--title);letter-spacing:.02em;text-transform:uppercase}
 .update h3{margin:.25em 0;color:var(--yellow);font-size:2em}

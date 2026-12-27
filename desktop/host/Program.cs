@@ -84,7 +84,7 @@ try
         settings.Servers.Instances = 1;
         host.Log.Write("KTB: starting one local Save the World server for this pre-Battle Royale build.");
     }
-    // Only the Windows package carries this server. Keep Core's managed
+    // Windows and Linux packages carry this server. Keep Core's managed
     // client and redirect updates and respect explicitly chosen DLL sources.
     var server = Path.Combine(AppContext.BaseDirectory, "bots", "Core.dll");
     if (File.Exists(server) && !settings.Backend.UseRemote && settings.Servers.Enabled &&
@@ -98,12 +98,16 @@ try
     var config = Path.Combine(chapter ? settings.Backend.DataFolder : paths.BackendData, "ktb-config.json");
     if (LauncherHost.ManagesBackend(settings.Backend) && (chapter || settings.Backend.DataFolder.Length == 0) && File.Exists(config))
         host.Backend.KtbConfig = config;
+    if (changelist == 4019403 && !settings.Backend.UseRemote)
+    {
+        // Stock and Remix share the same party queue on Season 3 v3.6.
+        var preload = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "backend-requeue.cjs"));
+        if (File.Exists(preload)) host.Backend.MatchmakingPreload = preload;
+    }
     if (remix)
     {
         host.Dlls.UseRemixClient = true;
         host.Dlls.Resolve(DllRole.Client); // Validate the bundled x64 client before starting servers.
-        var preload = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "backend-requeue.cjs"));
-        if (File.Exists(preload)) host.Backend.MatchmakingPreload = preload;
         var roles = settings.FindSelectedBuild()!.ClientDlls;
         if (!roles.Contains(DllRole.Client)) roles.Add(DllRole.Client);
         host.Log.Write("KTB: selected Season 3 Remix");

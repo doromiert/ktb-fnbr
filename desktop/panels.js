@@ -204,7 +204,55 @@ const botFields=[
  ['eliminationsCountForQuests','Count eliminations for quests']
 ]
 function matchPage(){
- return formPage('Match controls','<div id="bot-panel" class="form">Reading local server settings…</div>')
+ const bots='<div id="bot-panel" class="form">Reading local server settings…</div>'
+ if(liveGame?.chapterBackend)return formPage('Match controls',bots)
+ return '<section class="page matches">'+heading('Match controls')+
+  '<div class="columns"><div class="form" id="duel-panel">'+cap('Season 3 · v3.6 &amp; Remix')+
+  '<div class="duel-banner"><div><h2>POI Duel</h2><strong>1v1 &nbsp;·&nbsp; No bots</strong></div>'+
+  '<svg viewBox="0 0 170 100" aria-hidden="true"><circle cx="85" cy="50" r="44"/><path d="M15 81 155 19"/>'+
+  '<path d="M139 17 158 18 146 33"/><circle cx="85" cy="50" r="5"/></svg></div>'+
+  '<p>One random location, a tight storm circle and a short bus ride. Last player standing wins.</p>'+
+  '<div id="duel-options" class="form" role="status">Reading Duos settings…</div></div>'+
+  (prefs.host==='Join a friend'?'':bots)+'</div></section>'
+}
+async function duelPanel(choice){
+ const panel=$('#duel-options')
+ if(!panel||panel.dataset.busy)return
+ const saving=typeof choice==='boolean'
+ const status=panel.querySelector('[role=status]')
+ const before=document.activeElement?.dataset.act
+ panel.dataset.busy='1'
+ panel.querySelectorAll('button').forEach(button=>button.disabled=true)
+ if(status)status.textContent=saving?'Saving mode…':'Checking matchmaking…'
+ try{
+  const result=await core('poi-duel',saving?{original:panel.dataset.enabled==='true',enabled:choice}:undefined)
+  if(!panel.isConnected)return
+  if(result.remote){
+   panel.innerHTML='<p>Have your host choose POI Duel here. Join their Season 3 v3.6 lobby, select Duos and ready up together.</p>'
+   return
+  }
+  const {enabled,backendState,canHost}=result
+  panel.dataset.enabled=String(enabled)
+  const message=!canHost?'Enable hosting and a Battle Royale server in Servers.':
+   backendState==='outdated'?'The running backend does not support POI Duel. Restart it with the latest KTB.':
+   backendState==='unavailable'?'Matchmaking did not respond. Check your local backend.':
+   backendState==='offline'?'Launch Season 3 v3.6 or Remix to start hosting.':
+   enabled&&backendState==='waiting'?'Waiting for a compatible v3.6 server. Launch Season 3 or Remix with the updated KTB server, then refresh.':
+   enabled?'POI Duel is on for your next Duos queue.':'Duos uses standard team rules.'
+  panel.removeAttribute('role')
+  panel.innerHTML='<div class="tabs" role="group" aria-label="Season 3 Duos mode">'+
+    [[false,'Standard Duos'],[true,'POI Duel']].map(([value,label])=>
+     '<button data-act="duel-'+(value?'enable':'disable')+'" class="'+(enabled===value?'on':'')+'" aria-pressed="'+(enabled===value)+'">'+label+'</button>').join('')+
+    '</div><p>Have your friend choose <b>Servers → Join a friend</b> and connect to your server. Form a party of two in the lobby and ready up in <b>Duos</b>. In POI Duel you’ll be opponents.</p>'+
+    '<div class="row"><span role="status">'+(saving?'Saved. ':'')+message+'</span>'+act('duel-reload','Refresh','blue')+'</div>'
+  if(before?.startsWith('duel-'))panel.querySelector('[data-act="'+before+'"]')?.focus({preventScroll:true})
+ }catch(e){
+  if(status)status.textContent=e.message
+  else panel.innerHTML='<p>'+esc(e.message)+'</p>'+act('duel-reload','Retry','blue')
+ }finally{
+  delete panel.dataset.busy
+  panel.querySelectorAll('button').forEach(button=>button.disabled=false)
+ }
 }
 async function botPanel(save=false){
  const panel=$('#bot-panel')

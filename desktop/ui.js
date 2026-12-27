@@ -306,6 +306,7 @@ function render(){
    (installedVersion?act('check-updates',checkingUpdate?'Checking GitHub…':'Check for updates','blue') : ''))
  ][page]()
  main.scrollTop=0
+ if($('#duel-panel'))duelPanel()
  if($('#bot-panel'))botPanel()
  if(page===0)syncTransferButton()
  if(page===1)finishDownloadsRender()
@@ -355,6 +356,8 @@ function run(a){
  if(a==='check-updates')return checkUpdates(true)
  if(a==='open-release')return core('open-release').then(()=>dialog.close()).catch(err=>notify(err.message))
  if(a==='bots-reload'||a==='bots-save')return botPanel(a==='bots-save')
+ if(a==='duel-enable'||a==='duel-disable')return duelPanel(a==='duel-enable')
+ if(a==='duel-reload')return duelPanel()
  if(a==='apply-graphics'){
   notify('Saving graphics…')
   const {size,upscale,quality,sharp}=prefs
