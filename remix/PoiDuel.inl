@@ -319,16 +319,20 @@ namespace PoiDuel
         return nullptr;
     }
 
+    static TWeakObjectPtr<APlayerController> returning;
+
     struct ScoreHud
     {
         TWeakObjectPtr<APlayerController> player;
         FWeakObjectPtr label;
         int displayed = -1;
+        bool showingJump = false;
         int attempts = 0;
         double nextAttach = 0, nextRound = 0;
 
         void Clear()
         {
+            returning = {};
             RemoveScore(label.Get());
             *this = ScoreHud{};
         }
@@ -344,9 +348,12 @@ namespace PoiDuel
             int ours, theirs;
             if (!ReadScore(pc, ours, theirs))
             {
+                returning = {};
                 if (label.IsValid()) Clear();
                 return;
             }
+            if (ours + theirs > 0 && ours < 10 && theirs < 10 && !pc->GetPawn()) returning = pc;
+            else returning = {};
             const double now = FPlatformTime::Seconds();
             auto text = label.Get();
             if (!text || !ObjectField(text, L"Slot"))
@@ -370,7 +377,8 @@ namespace PoiDuel
                 attempts = 0;
             }
             const int score = 16 * ours + theirs;
-            if (score == displayed && (nextRound == 0. || now < nextRound)) return;
+            const auto jump = DuelJump::Hint(pc);
+            if (score == displayed && showingJump == (jump != nullptr) && (nextRound == 0. || now < nextRound)) return;
             // The server holds for three seconds before the next flight. Only
             // announce a result when we actually saw that single point change.
             const bool final = ours == 10 || theirs == 10;
@@ -380,11 +388,13 @@ namespace PoiDuel
                 : won ? L"ROUND WON" : lost ? L"ROUND LOST" : nullptr;
             auto line = result
                 ? FString::Printf(L"POI DUEL     %s     YOU %d  -  %d RIVAL", result, ours, theirs)
+                : jump ? FString::Printf(L"POI DUEL     YOU %d  -  %d RIVAL     %s", ours, theirs, jump)
                 : FString::Printf(L"POI DUEL     ROUND %d     YOU %d  -  %d RIVAL     FIRST TO 10", ours + theirs + 1, ours, theirs);
             auto value = UKismetTextLibrary::Conv_StringToText(line);
             if (value.HasTextData() && SetWidget(text, L"SetText", L"InText", value))
             {
                 displayed = score;
+                showingJump = jump && !result;
                 nextRound = result && !final ? now + 2.5 : 0.;
                 Log::Info(L"KTB: POI Duel HUD {}", line.ToStdString());
             }

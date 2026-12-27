@@ -133,7 +133,11 @@ Use the updated KTB client with Season 3 v3.6 (CL-4019403), either classic or Re
 
 **First to 10 round wins takes the series.** Both opponents start each round with **200 HP and 200 shield**. When one dies, the survivor earns a point, including for a fall or storm elimination. The score appears below the compass. After three seconds, both opponents board a new bus with their starting items. You keep the same opponent and score without queuing again.
 
-Each 12-second flight crosses a randomly chosen named location and gives you eight seconds to jump. The location changes between rounds. The map previews the storm circle while you’re on the bus. It fits the location and holds for 75 seconds after the drop before it starts shrinking. The island persists, so opened chests and builds stay where you left them.
+Each 12-second flight crosses a randomly chosen named location and gives you eight seconds to jump. On return flights, press your usual Jump key or controller button once the doors open. Anyone still aboard at the end of the window drops automatically.
+
+The location changes between rounds. The map previews the storm circle while you’re on the bus. It fits the location and holds for 75 seconds after the drop before it starts shrinking. The island persists, so opened chests and builds stay where you left them.
+
+In a solo Duel the bot can investigate a glider it saw or a shot it heard. It looks for a ranged backup and changes its angle of attack when it loses sight of you behind cover.
 
 In a two-player party, warmup waits up to two minutes for both players. The match closes to late joins.
 

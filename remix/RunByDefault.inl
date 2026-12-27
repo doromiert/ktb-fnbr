@@ -16,7 +16,7 @@ namespace RunByDefault
     static std::vector<FName> bindings;
     static SprintIntent intent;
 
-    static void AddBindings(UObject* settings, const wchar_t* action)
+    static void AddBindings(UObject* settings, const wchar_t* action, std::vector<FName>& out = bindings)
     {
         if (!settings) return;
         auto array = static_cast<UArrayProperty*>(Field(settings->GetClass(), L"ActionMappings", CASTCLASS_UArrayProperty));
@@ -27,14 +27,15 @@ namespace RunByDefault
         if (!name || !key || key->ElementSize != sizeof(FKey) || !key->Struct
             || key->Struct->GetFName() != FName(TEXT("Key"), FNAME_Find)) return;
         auto mappings = array->ContainerPtrToValuePtr<TArray<uint8_t>>(settings);
-        const FName sprint(action, FNAME_Find);
+        const FName actionName(action, FNAME_Find);
+        if (actionName.IsNone()) return;
         for (int i = 0; i < mappings->Num(); ++i)
         {
             auto data = mappings->GetData() + i * array->Inner->ElementSize;
-            if (*name->ContainerPtrToValuePtr<FName>(data) != sprint) continue;
+            if (*name->ContainerPtrToValuePtr<FName>(data) != actionName) continue;
             auto id = key->ContainerPtrToValuePtr<FKey>(data)->KeyName;
-            if (!id.IsNone() && std::find(bindings.begin(), bindings.end(), id) == bindings.end())
-                bindings.push_back(id);
+            if (!id.IsNone() && std::find(out.begin(), out.end(), id) == out.end())
+                out.push_back(id);
         }
     }
 

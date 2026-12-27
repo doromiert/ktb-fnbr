@@ -58,7 +58,8 @@ def stage(work, source):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Expected a local source file: {path.name}")
         shutil.copyfile(path, client / path.name)
-    for name in ("KtbRemix.inl", "PoiDuel.inl", "GroundLoot.inl", "PostProcess.inl", "Profiles.inl",
+    for name in ("KtbRemix.inl", "PoiDuel.inl", "DuelJump.inl", "DuelStreaming.inl",
+                 "GroundLoot.inl", "PostProcess.inl", "Profiles.inl",
                  "RunByDefault.inl", "SprintIntent.inl", "RequeueLayout.inl", "RequeueBar.inl",
                  "WeaponBloomPolicy.inl", "WeaponBloom.inl", "Client.vcxproj"):
         if not (client / name).is_file():

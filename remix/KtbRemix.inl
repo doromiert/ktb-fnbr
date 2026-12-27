@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The v3.6 lobby label is shared. Only Remix starts the gameplay and
-// graphics callbacks. Neither writes engine settings or game assets.
+// Both v3.6 clients support Duel. Only Remix starts the optional gameplay
+// and graphics callbacks. Neither writes engine settings or game assets.
 #pragma once
+#include "Athena/FortGameStateAthena.h"
+#include "Athena/FortSafeZoneIndicator.h"
+#include "Building/BuildingFoundation.h"
 #include "Components/SceneComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/DataTable.h"
 #include "Engine/Level.h"
+#include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -85,10 +89,13 @@ namespace KtbRemix
         return UKismetTextLibrary::Conv_TextToString(*tap->ContainerPtrToValuePtr<FText>(row)).ToStdString() == L"Requeue";
     }
 
+    namespace DuelJump { static const wchar_t* Hint(APlayerController* pc); }
     #include "PoiDuel.inl"
     #include "PostProcess.inl"
     #include "GroundLoot.inl"
     #include "RunByDefault.inl"
+    #include "DuelJump.inl"
+    #include "DuelStreaming.inl"
     #include "WeaponBloom.inl"
     #include "RequeueLayout.inl"
     #include "RequeueBar.inl"
@@ -165,7 +172,16 @@ namespace KtbRemix
         // The game can finish its hotfix before Core starts on the game thread.
         PoiDuel::Refresh();
         static FTimerHandle lobby;
-        FTimerManager::Fallback().SetTimer(lobby, FTimerDelegate::CreateLambda([] { PoiDuel::Refresh(); }), .1f, true);
+        FTimerManager::Fallback().SetTimer(lobby, FTimerDelegate::CreateLambda([] {
+            PoiDuel::Refresh();
+            DuelStreaming::Tick();
+        }), .1f, true);
+        // A short button press can fit between HUD refreshes. Only read
+        // bindings for a confirmed returning passenger, including in classic.
+        static FTimerHandle passenger;
+        FTimerManager::Fallback().SetTimer(passenger, FTimerDelegate::CreateLambda([] {
+            if (auto pc = PoiDuel::returning.Get()) DuelJump::Tick(pc);
+        }), .001f, true);
         wchar_t remix[2]{};
         if (GetEnvironmentVariableW(L"KTB_REMIX", remix, 2) != 1 || remix[0] != L'1') return;
 
