@@ -46,6 +46,8 @@ The final push starts at **10 competitors left**, including you. Enemy bots stop
 
 New local backends started by KTB use a **0-second queue gather time**. A ready server can assign the first party immediately. Join the same party before queuing with friends, or add a delay to let separate parties queue together. Server startup, travel and island warmup still take time.
 
+Requeuing needs a free Battle Royale server. With the default local startup timeout, KTB retries each server that hasn't reported ready after its first minute, even after the client launches. This includes spare servers. Servers already registering or hosting a match are left alone. Later attempts use Core's normal timeout. Custom timeouts still apply.
+
 Existing settings stay in place. To change the delay, open **Admin → Matchmaking → Queue Gather Time (Seconds)**, enter the desired value and click **Save Matchmaking Config**. The next match uses the new value without restarting Core.
 
 ## Windows local matches
@@ -112,7 +114,9 @@ On Windows and Linux, KTB registers the managed build in Core after extraction. 
 
 Use Match controls to read and update bot count, skill, aggression, team fill, health, shields and quest credit on the running local backend. Keep the default of 100 for a regular match. For an experimental larger match, set Bot limit to 101–300 and save before warmup. This sets the total number of humans and bots on the patched local KTB server. Solo, Duos and Squads keep their original team sizes. Lower per-mode overrides still apply. Return to 100 to clear the local override. See [large matches](../patches/README.md#experimental-large-matches). Servers can select the local backend or save a friend's `host:port` for the next launch. This does not open ports, configure a relay or change firewall rules. On Linux, Settings saves Gamescope graphics options for the next launch.
 
-KTB uses local season art when available. Otherwise it requests season artwork from Epic’s CDN and the [text-free Season 2 holiday artwork](https://wallpaper.dog/large/17116674.jpg) from a third-party mirror. The URLs are in `art.json`. Offline tiles still show the season and available actions. The release packages exclude local artwork, the map image and the Burbank font. The elimination map falls back to a coordinate grid. Anton and Source Sans include their OFL licenses in `assets`.
+KTB uses local season art when available. Otherwise it requests season artwork from Epic’s CDN and the [text-free Season 2 holiday artwork](https://wallpaper.dog/large/17116674.jpg) from a third-party mirror. The URLs are in `art.json`. Offline tiles still show the season and available actions. The release packages exclude local artwork, the map image and the Burbank font. The elimination map falls back to a coordinate grid.
+
+Headings use Burbank Big Condensed Black when installed for your account. If you have the font, install it with your system font manager and reopen KTB. The bundled fallback is Anton. Body text uses Source Sans. Both bundled fonts include their OFL licenses in `assets`.
 
 Run `python3 -B install_test.py` and `node --test *.test.cjs` for temporary fixture tests. Set `KTB_BROWSER` to a headless Chromium binary and optionally `KTB_PLAYWRIGHT` to the Playwright module path to include the UI test. `./local/electron smoke.cjs` is a workstation integration check that opens a window, toggles fullscreen and reads local sessions, logs and the dashboard.
 
@@ -169,7 +173,7 @@ The Windows executable is unsigned. macOS builds use an ad hoc signature and are
 
 ### Nix on x86-64 Linux
 
-The [beta-1.13 Nix release archive](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.13/KTB-0.1.0-beta.1.13-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
+The [beta-1.13 Nix archive, revision 1](https://github.com/doromiert/ktb-fnbr/releases/download/beta-1.13/KTB-0.1.0-beta.1.13-r1-nix.tar.gz) includes the host. Extract it, enter its directory, then run `nix run .#ktb --no-write-lock-file`. On ZenOS, enable `gaming.ktb` to install KTB from ZenPkgs. The package includes the launcher, desktop entry, icons and session host.
 
 From a source checkout, a pure `nix build .#ktb` provides the management app with Electron, Python, curl, 7zz and bubblewrap. For direct Play, explicitly supply the compiled helper directory. The package accepts only `KtbHost.exe`, `LICENSE` and the optional Remix client and notices from that directory.
 

@@ -105,7 +105,7 @@ dialog:has(.editor){width:min(47em,94vw);max-height:92vh}
 @media(max-width:1100px){.columns{grid-template-columns:1fr}}
 @media(max-width:980px){nav button{padding-inline:.65em}}
 /* Center Burbank capitals while retaining the original one-em line box. */
-@font-face{font-family:Burbank;src:local("Burbank Big Condensed Black"),url(local/BurbankBigCondensed-Black.otf);font-display:swap;ascent-override:85%;descent-override:15%;line-gap-override:0%}
+@font-face{font-family:Burbank;src:local("BurbankBigCondensed-Black"),local("Burbank Big Condensed Black"),url(local/BurbankBigCondensed-Black.otf);font-display:swap;ascent-override:85%;descent-override:15%;line-gap-override:0%}
 :root{--title:Burbank,Anton,Impact,sans-serif}
 .brand{font-size:2.55em}
 .actions .play{font-size:1.41em}

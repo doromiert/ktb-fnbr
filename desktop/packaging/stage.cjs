@@ -29,6 +29,16 @@ function stage(root, destination, platform, hostDir) {
   for (const file of runtime) copy(file)
   for (const file of [...desktop,...fs.readdirSync(ui).filter(f=>
     /^[\w-]+\.(?:cjs|js|css)$/.test(f) && f!=='smoke.cjs')]) copy('desktop/'+file)
+  // The Nix source archive is staged twice. Replace the existing caption
+  // on either pass so a packaged build always agrees with its manifest.
+  const index = path.join(app,'desktop/index.html')
+  const html = fs.readFileSync(index,'utf8')
+  const footer = /<span class="preview">[^<]*<\/span>/
+  if (!footer.test(html)) throw new Error('Missing KTB version footer')
+  if (typeof pkg.version!=='string' || !/^[\dA-Za-z.+-]+$/.test(pkg.version)) throw new Error('Invalid KTB version')
+  const label = pkg.version.replace(/^\d+\.\d+\.\d+-(alpha|beta|rc)[.-](\d+(?:\.\d+)*)$/,
+    (_, channel, number) => channel.toUpperCase()+' '+number)
+  fs.writeFileSync(index,html.replace(footer,'<span class="preview">KTB '+label+'</span>'))
   if (platform !== 'darwin') {
     const base=hostDir || path.join(ui,'local/host')
     if (hostDir || fs.existsSync(path.join(base,'KtbHost.exe'))) {
