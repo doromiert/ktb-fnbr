@@ -9464,7 +9464,7 @@ index 97ea2fd..3139aa8 100644
      float WarmupActivityUntil = 0.0f;
      float NextLookAroundTime = 0.0f;
 diff --git a/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp b/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
-index 24e2f96..3514f9a 100644
+index 24e2f96..a798a8b 100644
 --- a/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
 +++ b/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
 @@ -11,6 +11,7 @@
@@ -9650,7 +9650,7 @@ index 24e2f96..3514f9a 100644
              }
              WarmupAnswered(Watch);
          });
-@@ -2632,6 +2731,1095 @@ static TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe> WarmupOf(const AFortGameMod
+@@ -2632,6 +2731,1133 @@ static TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe> WarmupOf(const AFortGameMod
      return Warmup && Warmup->GameMode.Get() == GameMode ? Warmup : nullptr;
  }
 
@@ -9887,13 +9887,13 @@ index 24e2f96..3514f9a 100644
 +// 3.6 the camera and pawn can agree while the new POI is still only its HLOD.
 +// Ask the owning client for the exact sublevels the server has already loaded.
 +// A full-detail level has LODIndex INDEX_NONE. Never block or flush streaming.
-+static bool RequestDuelPlot(AFortPlayerControllerAthena* PC, FName Package, bool bShow)
++static bool RequestDuelPlot(AFortPlayerControllerAthena* PC, FName Package)
 +{
 +    UFunction* Update = PC->FindFunction(FName(L"ClientUpdateLevelStreamingStatus", FNAME_Find));
 +    if (!Update) return false;
 +    Reflection::FParams Params(Update, true);
-+    return Params.Set(L"PackageName", Package) && Params.Set(L"bNewShouldBeLoaded", bShow) &&
-+        Params.Set(L"bNewShouldBeVisible", bShow) && Params.Set(L"bNewShouldBlockOnLoad", false) &&
++    return Params.Set(L"PackageName", Package) && Params.Set(L"bNewShouldBeLoaded", true) &&
++        Params.Set(L"bNewShouldBeVisible", true) && Params.Set(L"bNewShouldBlockOnLoad", false) &&
 +        Params.Set(L"LODIndex", int32_t(-1)) && Params.Call(PC);
 +}
 +
@@ -9947,19 +9947,10 @@ index 24e2f96..3514f9a 100644
 +        else if (Name.StartsWith(L"/Temp/Game/Athena/Maps/", ESearchCase::IgnoreCase))
 +            Watch.DuelPlots.Add(Package);
 +    }
-+    // Release only requests made for this passenger outside the new circle.
-+    for (auto& Seat : Watch.DuelSeats)
-+    {
-+        auto* PC = Seat.Human();
-+        if (!PC || PC->IsPendingKill()) continue;
-+        for (int32_t Index = Seat.RequestedPlots.Num() - 1; Index >= 0; --Index)
-+        {
-+            const FName Package = Seat.RequestedPlots[Index];
-+            if (Watch.DuelPlots.Contains(Package)) continue;
-+            RequestDuelPlot(PC, Package, false);
-+            Seat.RequestedPlots.RemoveAt(Index);
-+        }
-+    }
++    // A previous request may now belong to native client streaming.
++    // Let each passenger manage its own memory and unload radius. A false
++    // RPC here can detach the only live instance before a later visit.
++    for (auto& Seat : Watch.DuelSeats) Seat.RequestedPlots.Reset();
 +    UE_LOG(LogFortGameModeAthena, Log, TEXT("KTB POI Duel: %d terrain tiles and %d plots for %s"),
 +        Grids, Watch.DuelPlots.Num() - Grids, *Watch.LastPoi.ToString());
 +}
@@ -9990,7 +9981,7 @@ index 24e2f96..3514f9a 100644
 +            }
 +            // With no visibility query, make just three attempts per flight.
 +            if (!bCanCheck && Watch.PlotPass != 0 && Watch.PlotPass != 3 && Watch.PlotPass != 7) continue;
-+            if (RequestDuelPlot(PC, Package, true)) Seat.RequestedPlots.AddUnique(Package);
++            if (RequestDuelPlot(PC, Package)) Seat.RequestedPlots.AddUnique(Package);
 +            else if (!Watch.PlotPass && !Index)
 +                UE_LOG(LogFortGameModeAthena, Warning, TEXT("KTB POI Duel: level streaming request unavailable"));
 +        }
@@ -10431,10 +10422,15 @@ index 24e2f96..3514f9a 100644
 +                {
 +                    if (Watch->BoardPass == 0) EnableDuelJump(PC);
 +                    if (bWindowOpen) Seat.bCheckedWindow = true;
-+                    SetDuelPassenger(PC, Seat.Get(), true);
-+                    SetDuelCamera(PC, Bus);
 +                    Reflection::FParams Check(PC->FindFunction(FName(L"IsInAircraft", FNAME_Find)), true);
 +                    const bool* Riding = Check.Call(PC) ? Check.Get<bool>(L"ReturnValue") : nullptr;
++                    // The native aircraft camera orbits the bus. Replacing it
++                    // with a plain actor target discards the camera mode.
++                    if (!Riding || !*Riding)
++                    {
++                        SetDuelPassenger(PC, Seat.Get(), true);
++                        if (PC->GetViewTarget() != Bus) SetDuelCamera(PC, Bus);
++                    }
 +                    UE_LOG(LogFortGameModeAthena, Log, TEXT("KTB POI Duel: %s boards %s, camera %s, controller %s, aboard %s"),
 +                        *GetNameSafe(PC), *GetNameSafe(Bus), *GetNameSafe(PC->GetViewTarget()), *PC->StateName.ToString(),
 +                        Riding ? (*Riding ? L"yes" : L"no") : L"unknown");
@@ -10501,8 +10497,18 @@ index 24e2f96..3514f9a 100644
 +
 +    // Stage both players together without restarting the initial warmup
 +    // reports again, call StartMatch or refill the island's loot.
-+    State->GamePhase = EAthenaGamePhase::GetWarmup();
++    const uint8_t OldPhase = State->GamePhase;
 +    ClearDuelFlight(GameMode, State, *Watch);
++    // UpdateWarmupPhase reads the original (expired) deadline on its
++    // very next tick. Establish a fresh deadline before publishing Warmup
++    // so the client sees both the intermediate phase and the replacement
++    // pawn, even when the previous fight ended with it spectating.
++    if (AFortGameStateAthena::HasWarmupCountdown())
++    {
++        State->WarmupCountdownStartTime = Now;
++        State->WarmupCountdownEndTime = Now + 1.5f;
++    }
++    State->GamePhase = EAthenaGamePhase::GetWarmup();
 +    if (!PreparePoiDuel(GameMode, State, *Watch))
 +    {
 +        ReturnDuelPlayers(GameMode, State, *Watch, L"no new POI available");
@@ -10550,13 +10556,31 @@ index 24e2f96..3514f9a 100644
 +            return;
 +        }
 +        PC->bMarkedAlive = true;
++        PC->GetPawn()->bCanBeDamaged = false;
++        PC->GetPawn()->ForceNetUpdate();
++        PC->ForceNetUpdate();
 +        Player->ForceNetUpdate();
 +    }
-+
-+    // Replicate Warmup separately. Collapsing SafeZones -> Warmup -> Aircraft
-+    // into one tick leaves the 3.6 local player in the old spectator state.
++    // Normal phase transitions also run the game's local notification
++    // on authority. Do not replay Aircraft or any match-start callbacks.
++    UFunction* Notify = State->FindFunction(FName(L"OnRep_GamePhase", FNAME_Find));
++    if (Notify && Notify->HasAnyFunctionFlags(FUNC_Native) && !Notify->HasAnyFunctionFlags(FUNC_Net))
++    {
++        if (!Notify->NumParms && !Notify->ParmsSize) State->ProcessEvent(Notify, nullptr);
++        else if (Notify->NumParms == 1 && Notify->ParmsSize == sizeof(uint8_t))
++        {
++            auto* Arg = Notify->GetChildProperties();
++            if (Arg && Arg->GetClass()->HasAnyCastFlag(CASTCLASS_UProperty) &&
++                (Arg->GetClass()->HasAnyCastFlag(CASTCLASS_UByteProperty) || Arg->GetClass()->HasAnyCastFlag(CASTCLASS_UEnumProperty)) &&
++                (Arg->PropertyFlags & CPF_Parm) && !(Arg->PropertyFlags & CPF_ReturnParm) && !Arg->GetOffset_ForInternal())
++            {
++                uint8_t PreviousPhase = OldPhase;
++                State->ProcessEvent(Notify, &PreviousPhase);
++            }
++        }
++    }
 +    State->ForceNetUpdate();
-+    SetGameModeTimer(GameMode, Watch->RoundTimer, .18f, &LaunchDuelFlight);
++    SetGameModeTimer(GameMode, Watch->RoundTimer, .5f, &LaunchDuelFlight);
 +}
 +
 +static void LaunchDuelFlight(AFortGameModeAthena* GameMode)
@@ -10577,6 +10601,20 @@ index 24e2f96..3514f9a 100644
 +    // moves the cameras, supplies real jump windows and broadcasts the phase.
 +    if (State->GamePhase == EAthenaGamePhase::GetWarmup())
 +    {
++        // Give the eliminated player's client time to acknowledge its
++        // new pawn. A late acknowledgement cannot hold up the whole series.
++        if (AFortGameStateAthena::HasWarmupCountdown() && Now < State->WarmupCountdownEndTime - .15f)
++        {
++            for (const auto& Seat : Watch->DuelSeats)
++            {
++                AFortPlayerControllerAthena* PC = Seat.Human();
++                if (PC && (!PC->GetPawn() || static_cast<APawn*>(PC->AcknowledgedPawn) != PC->GetPawn()))
++                {
++                    SetGameModeTimer(GameMode, Watch->RoundTimer, .1f, &LaunchDuelFlight);
++                    return;
++                }
++            }
++        }
 +        Natives::AFortGameModeAthena_StartAircraftPhase(GameMode, false);
 +    }
 +    if (State->GamePhase != EAthenaGamePhase::GetAircraft())
@@ -10646,7 +10684,7 @@ index 24e2f96..3514f9a 100644
 +        if (APawn* Pawn = PC->GetPawn()) Pawn->bCanBeDamaged = false;
 +    }
 +    Watch->ChangeStarted = GetWorld()->GetTimeSeconds();
-+    SetGameModeTimer(this, Watch->RoundTimer, 2.82f, &NextDuelFlight);
++    SetGameModeTimer(this, Watch->RoundTimer, 2.5f, &NextDuelFlight);
 +    return true;
 +}
 +
@@ -10746,7 +10784,7 @@ index 24e2f96..3514f9a 100644
  // KeepSessionRoom keeps the room the game gave the game session. The game gives it when it creates its online
  // session, a few seconds after the world's start (3.3: MaxPlayers 4, the config's, at FinishWorldInitialization and
  // 100 some 8 s later), and the match assignment lowers it to the players it reserved, which can come right after
-@@ -2689,6 +3877,7 @@ static void UpdateLatePlayers(AFortGameModeAthena* GameMode);
+@@ -2689,6 +3915,7 @@ static void UpdateLatePlayers(AFortGameModeAthena* GameMode);
  // runs it.
  static void UpdateWarmup(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
  {
@@ -10754,7 +10792,7 @@ index 24e2f96..3514f9a 100644
      AFortGameStateAthena* GameState = AthenaGameStateOf(GameMode);
      UWorld* World = GameMode->GetWorld();
      if (!GameState || !World)
-@@ -2698,6 +3887,29 @@ static void UpdateWarmup(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
+@@ -2698,6 +3925,29 @@ static void UpdateWarmup(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
      const uint8_t Phase = GameState->GamePhase;
      const bool bWarmup = Phase == EAthenaGamePhase::GetWarmup();
 
@@ -10784,7 +10822,7 @@ index 24e2f96..3514f9a 100644
      KeepSessionRoom(GameMode, Watch, Phase);
      if (Phase <= EAthenaGamePhase::GetWarmup())
      {
-@@ -2742,7 +3954,7 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
+@@ -2742,7 +3992,7 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
      TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe> Watch = WarmupOf(GameMode);
      AFortGameStateAthena* GameState = Watch ? AthenaGameStateOf(GameMode) : nullptr;
      UWorld* World = GameMode->GetWorld();
@@ -10793,7 +10831,7 @@ index 24e2f96..3514f9a 100644
      {
          return;
      }
-@@ -2775,7 +3987,49 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
+@@ -2775,7 +4025,49 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
              }
          }
      }
@@ -10844,7 +10882,7 @@ index 24e2f96..3514f9a 100644
  }
 
  // The match's playlist is in: its mode's settings are asked for at once (a report that is out was made without it, so
-@@ -2877,7 +4131,10 @@ static void WarmupAnswered(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>&
+@@ -2877,7 +4169,10 @@ static void WarmupAnswered(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>&
          return;
      }
      const bool bWarmup = GameState->GamePhase == EAthenaGamePhase::GetWarmup();
@@ -10856,7 +10894,7 @@ index 24e2f96..3514f9a 100644
  }
 
  // Testing only (-CoreBotMatch, a headless bots-only match) with Epic's own bots: at the countdown's end
-@@ -2959,6 +4216,10 @@ void AFortGameModeAthena::StartWarmupReports()
+@@ -2959,6 +4254,10 @@ void AFortGameModeAthena::StartWarmupReports()
      // matchmakingservice/warmup) from its world's start and sets the warmup's length; with late joining on it opens
      // its match during the warmup, reports its players and time left every second so the backend sends it the parties
      // that queue, and gives each of them a team.
@@ -10867,7 +10905,7 @@ index 24e2f96..3514f9a 100644
      Warmup = MakeShared<FWarmupWatch, ESPMode::ThreadSafe>();
      Warmup->GameMode = FWeakObjectPtr(this);
      UpdateWarmup(this, *Warmup);
-@@ -4335,6 +5596,22 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
+@@ -4335,6 +5634,22 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
      // the lock and the henchman spawners, and releases a lock still on as a fallback.
      if (GameState && GameState->GamePhase == EAthenaGamePhase::GetWarmup() && Events.HandledPhase != EAthenaGamePhase::GetWarmup())
      {
@@ -10890,7 +10928,7 @@ index 24e2f96..3514f9a 100644
          UAthenaNavSystem::RemoveNavigationLocks(GetWorld(), true, L"as the warmup begins");
      }
      else if (GameState && GameState->GamePhase == EAthenaGamePhase::GetAircraft() && Events.HandledPhase != EAthenaGamePhase::GetAircraft())
-@@ -4351,6 +5628,10 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
+@@ -4351,6 +5666,10 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
  void AFortGameModeAthena::HandleGamePhaseStepChanged()
  {
  #if WITH_SERVER_CODE

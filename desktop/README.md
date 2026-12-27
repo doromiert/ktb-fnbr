@@ -131,11 +131,13 @@ Use the updated KTB client with Season 3 v3.6 (CL-4019403), either classic or Re
 - **Play alone.** Ready up by yourself to face exactly one bot. It lands near a weapon, gathers materials for cover and searches the town. If it loses sight of you, it checks your last known position and listens for nearby footsteps and building. It moves toward the next circle early and takes storm damage like you do. KTB never matches you with a stranger.
 - **Play against a friend.** Your friend uses the same build and connects through **Servers → Play on → Join a friend**. [Host setup](../README.md#host-for-friends) covers remote access. Form a party of two, select **POI Duel** and both ready up. You face each other without bots. Choose **Duos** instead to play as teammates.
 
-**First to 10 round wins takes the series.** Both opponents start each round with **200 HP and 200 shield**. When one dies, the survivor earns a point, including for a fall or storm elimination. The score appears below the compass. After three seconds, both opponents board a new bus with their starting items. You keep the same opponent and score without queuing again.
+**First to 10 round wins takes the series.** Both opponents start each round with **200 HP and 200 shield**. When one dies, the survivor earns a point, including for a fall or storm elimination. The score appears below the compass. Both opponents board the next bus with their starting items after about three seconds. You keep the same opponent and score without queuing again.
 
 Each 12-second flight crosses a randomly chosen named location and gives you eight seconds to jump. On return flights, press your usual Jump key or controller button once the doors open. Anyone still aboard at the end of the window drops automatically.
 
 The location changes between rounds. The map previews the storm circle while you’re on the bus. It fits the location and holds for 75 seconds after the drop before it starts shrinking. The island persists, so opened chests and builds stay where you left them.
+
+During a Duel, KTB gradually loads more of the island in the background so later drops have detailed terrain and buildings. This can increase memory use. KTB restores the usual streaming distances when the series ends or you leave the map.
 
 In a solo Duel the bot can investigate a glider it saw or a shot it heard. It looks for a ranged backup and changes its angle of attack when it loses sight of you behind cover.
 

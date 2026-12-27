@@ -13,6 +13,12 @@ The Chapter 1 patch, `corev2-classic.patch`, targets [CoreV2 1996ab2](https://gi
 
 Run `python3 prepare-bots.py --classic` from the repository root for Chapter 1. Applying it again checks the patch in reverse without modifying the tree. For a clean rebuild after header changes, move aside the Linux cross-compiler's bot-build/obj directory. The patch targets the pinned source only. Keep the matching sources and license available if redistributing builds.
 
+## Checking a return flight in POI Duel
+
+On v3.6 the first warmup deadline expires before the second flight. The host gives each return flight a fresh countdown and a short window for both players to acknowledge possession. A controller can report the bus as its view target while still spectating. The client samples the normal first-flight camera and uses a local camera only if a later flight puts the view too close to the bus. Possessing the new pawn releases that camera.
+
+For terrain, compare the client's foundation distance and loaded level counts with the host's per-player visible level counts. A successful streaming request alone does not establish that the client has a level instance or collision. Check a distant drop and a return to a previously visited area. Confirm that the client's distance overrides end when the series finishes or the player returns to the lobby.
+
 ## Chapter runtime
 
 `corev2.patch` targets [CoreV2 ca099f9](https://github.com/PongooDev/CoreV2/tree/ca099f9f5dd3925057f490f380702a4f72d21da2). The build uses a patched server and a separate matching stock tree for client components. The host enables advanced player bots on the configured changelists and BR playlists. Special NPCs keep their own behavior. Decisions shared across engine versions live in [KtbBotPolicy.h](../bot-build/policy/KtbBotPolicy.h).

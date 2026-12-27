@@ -95,6 +95,7 @@ namespace KtbRemix
     #include "GroundLoot.inl"
     #include "RunByDefault.inl"
     #include "DuelJump.inl"
+    #include "DuelCamera.inl"
     #include "DuelStreaming.inl"
     #include "WeaponBloom.inl"
     #include "RequeueLayout.inl"
@@ -180,6 +181,7 @@ namespace KtbRemix
         // bindings for a confirmed returning passenger, including in classic.
         static FTimerHandle passenger;
         FTimerManager::Fallback().SetTimer(passenger, FTimerDelegate::CreateLambda([] {
+            DuelCamera::Tick();
             if (auto pc = PoiDuel::returning.Get()) DuelJump::Tick(pc);
         }), .001f, true);
         wchar_t remix[2]{};
