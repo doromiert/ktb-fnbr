@@ -153,7 +153,7 @@ The host needs the updated KTB server and backend adapter. Restart an older back
 
 ### Bot settings
 
-In regular bot matches, **jeyphr** starts with a rocket launcher, reloads normally and never runs out of reserve rockets. This bot only picks up health and shield items. Players who pick up a dropped launcher use their own ammunition.
+In standard Battle Royale Solo, Duos and Squads, **jeyphr** starts with a rocket launcher, reloads normally and never runs out of reserve rockets. This bot only picks up health and shield items. Players who pick up a dropped launcher use their own ammunition. In POI Duel and other modes, jeyphr uses the usual bot loadout and can loot weapons.
 
 Use Match controls to read and update bot count, skill, aggression, team fill, health, shields and quest credit on the running local backend. Keep the default of 100 for a regular match. For an experimental larger match, set Bot limit to 101–300 and save before warmup. This sets the total number of humans and bots on the patched local KTB server. Solo, Duos and Squads keep their original team sizes. Lower per-mode overrides still apply. Return to 100 to clear the local override. See [large matches](../patches/README.md#experimental-large-matches). Servers can select the local backend or save a friend's `host:port` for the next launch. This does not open ports, configure a relay or change firewall rules. On Linux, Settings saves Gamescope graphics options for the next launch.
 

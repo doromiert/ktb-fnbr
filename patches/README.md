@@ -9,7 +9,7 @@ The Chapter 1 patch, `corev2-classic.patch`, targets [CoreV2 1996ab2](https://gi
 * BotRoaming.h adds movement and destination selection.
 * BotCrowd.h handles the optional higher population and allocation of bot teams.
 * In v3.6, FortGameModeAthena.cpp uses the backend's POI Duel flag to set a two-player warmup, a short flight over one named location and a storm centered on its bounds. See [POI Duel setup](../desktop/README.md#poi-duel).
-* In bot matches, jeyphr gets a rocket launcher with unlimited reserve ammunition. The bot's pickup filter accepts only health and shield items.
+* Only standard Battle Royale Solo, Duos and Squads give jeyphr a rocket launcher with unlimited reserve ammunition and restrict pickups to health and shield items. POI Duel and other modes use normal bot inventories and pickups.
 
 Run `python3 prepare-bots.py --classic` from the repository root for Chapter 1. Applying it again checks the patch in reverse without modifying the tree. For a clean rebuild after header changes, move aside the Linux cross-compiler's bot-build/obj directory. The patch targets the pinned source only. Keep the matching sources and license available if redistributing builds.
 

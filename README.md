@@ -86,7 +86,7 @@ Season 3 v3.6 and Remix show **POI Duel** in the limited-time mode slot by defau
 
 **First to 10 round wins takes the Duel.** Each round starts with 200 HP and 200 shield per player. When either player dies, the survivor scores one point. Both players board a fresh bus over a different named location and loot again. The same opponent stays with you for the whole series.
 
-In regular bot matches, **jeyphr** carries a rocket launcher with unlimited reserve rockets and only picks up health and shield items.
+In standard Battle Royale Solo, Duos and Squads, **jeyphr** carries a rocket launcher with unlimited reserve rockets and only picks up health and shield items. In POI Duel and other modes, jeyphr uses the same loot rules as the other bots.
 
 ## Host for friends
 
