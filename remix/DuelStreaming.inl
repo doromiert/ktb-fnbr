@@ -88,183 +88,43 @@ namespace DuelStreaming
         Flags before;
     };
 
-    // The foundation manager samples these values on its own update, outside
-    // of any LevelToStream notify. 3.6 can lose the streaming source on its
-    // second flight. Let the original source register the island over time
-    // and retain those instances for the series, including location revisits.
-    // No synchronous loading, global streaming disable, or file changes.
-    struct Distance
+    #include "DuelLevels.inl"
+
+    static bool Notify(UObject* object, const wchar_t* name)
     {
-        const wchar_t* name;
-        IConsoleVariable* variable = nullptr;
-        float previous = 0.f, applied = 0.f;
-        unsigned priority = 0;
-
-        bool Capture()
-        {
-            variable = IConsoleManager::Get().FindConsoleVariable(name);
-            if (!variable || (variable->GetFlags() & (ECVF_ReadOnly | ECVF_Unregistered))) return false;
-            previous = applied = variable->GetFloat();
-            priority = variable->GetFlags() & ECVF_SetByMask;
-            return std::isfinite(previous);
-        }
-
-        bool Ours() const
-        {
-            return variable && variable == IConsoleManager::Get().FindConsoleVariable(name) &&
-                (variable->GetFlags() & (ECVF_SetByMask | ECVF_ReadOnly | ECVF_Unregistered)) == priority &&
-                variable->GetFloat() == applied;
-        }
-
-        bool Raise(float distance)
-        {
-            if (!Ours()) return false;
-            if (distance <= applied) return true;
-            variable->SetWithCurrentPriority(distance);
-            applied = variable->GetFloat();
-            return applied >= distance;
-        }
-
-        void Restore()
-        {
-            if (applied != previous && Ours()) variable->SetWithCurrentPriority(previous);
-            variable = nullptr;
-        }
-    };
-
-    struct Residency
-    {
-        Distance load{L"Athena.BuildingFoundationStreamInDistance"};
-        Distance keep{L"Athena.BuildingFoundationStreamOutDistance"};
-        bool blocked = false, reported = false, active = false, complete = false;
-        int samples = 0, backlog = 0;
-        double next = 0., lastScore = 0.;
-
-        static bool Console()
-        {
-            return Natives::IConsoleManager_Singleton && *Natives::IConsoleManager_Singleton &&
-                (Natives::IConsoleManager_FindConsoleVariableIndex >= 0 || Finder::ResolveConsoleManager());
-        }
-
-        void Stop(bool permanent = false)
-        {
-            if (active && Console())
-            {
-                load.Restore();
-                keep.Restore();
-                Log::Info(L"KTB: POI Duel released foundation distances");
-            }
-            blocked |= permanent;
-            active = complete = false;
-            samples = backlog = 0;
-            next = 0.;
-        }
-
-        // Count only dynamic Athena instances. Static landscape and backdrop
-        // levels can all be present even though the entire POI is missing.
-        int Pending(UWorld* world, bool report) const
-        {
-            int grids = 0, plots = 0, loadedGrids = 0, loadedPlots = 0;
-            for (auto stream : static_cast<const TArray<ULevelStreaming*>&>(world->StreamingLevels))
-            {
-                if (!stream || stream->IsPendingKill()) continue;
-                const FString path = stream->GetWorldAssetPackageFName().ToString();
-                if (!path.StartsWith(L"/Temp/Game/Athena/Maps/", ESearchCase::IgnoreCase)) continue;
-                if (path.Contains(L"/Streaming/Sublevel_X"))
-                {
-                    ++grids;
-                    if (stream->LoadedLevel) ++loadedGrids;
-                }
-                else
-                {
-                    ++plots;
-                    if (stream->LoadedLevel) ++loadedPlots;
-                }
-            }
-            if (report)
-                Log::Info(L"KTB: POI Duel foundation distance {} cm, {}/{} terrain and {}/{} plots loaded",
-                    load.applied, loadedGrids, grids, loadedPlots, plots);
-            return grids + plots - loadedGrids - loadedPlots;
-        }
-
-        void Update(UWorld* world, double now)
-        {
-            lastScore = now;
-            if (blocked || now < next) return;
-            if (!active)
-            {
-                // The score can replicate before foundation streaming starts.
-                next = now + 1.;
-                if (!Console()) return;
-                auto enabled = IConsoleManager::Get().FindConsoleVariable(L"Athena.BuildingFoundationStreamingEnabled");
-                if (!enabled || !enabled->GetInt() || !load.Capture() || !keep.Capture())
-                {
-                    if (!reported) Log::Info(L"KTB: POI Duel waiting for foundation distance controls");
-                    reported = true;
-                    return;
-                }
-                active = true;
-                Log::Info(L"KTB: POI Duel initial foundation distances {} / {} cm", load.previous, keep.previous);
-            }
-            next = now + (complete ? 5. : .5);
-            // Keep the unload edge outside the load edge before expanding.
-            // One small step per tick, never catch up in a burst after a hitch.
-            // 4 km covers the diagonal of the playable v3.6 island.
-            constexpr float coverage = 400000.f;
-            MEMORYSTATUSEX memory{};
-            memory.dwLength = sizeof(memory);
-            if (GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys < 2048ull * 1024 * 1024)
-            {
-                if (memory.ullAvailPhys < 1024ull * 1024 * 1024) Stop(true);
-                next = now + 5.;
-                return;
-            }
-            // Async work can arrive well after the last radius change. Keep
-            // checking memory and respect manual edits until the series ends.
-            if (!Console() || !load.Ours() || !keep.Ours())
-            {
-                Stop(true);
-                return;
-            }
-            ++samples;
-            const int prior = backlog;
-            backlog = Pending(world, samples == 1 || samples % (complete ? 6 : 15) == 0 ||
-                (complete && (prior != 0 || samples == 2)));
-            if (complete || (backlog >= 12 && backlog > prior)) return;
-            if (!keep.Raise(coverage + 30000.f) ||
-                !load.Raise(FMath::Min(coverage, FMath::Max(0.f, load.applied) + 7000.f)))
-            {
-                Stop(true);
-                return;
-            }
-            if (load.applied >= coverage)
-            {
-                complete = true;
-                samples = 0;
-            }
-        }
-    };
-
-    static bool NotifyPlot(ABuildingFoundation* plot)
-    {
-        auto fn = plot->FindFunction(FName(L"OnRep_LevelToStream", FNAME_Find));
+        auto fn = object->FindFunction(FName(name, FNAME_Find));
         if (!fn || !fn->HasAnyFunctionFlags(FUNC_Native) || fn->HasAnyFunctionFlags(FUNC_Net)) return false;
         // Use the reflected fields. 3.6's client does not resolve NumParms.
         for (auto arg = fn->GetChildProperties(); arg; arg = arg->Next)
             if (arg->GetClass()->HasAnyCastFlag(CASTCLASS_UProperty) && (arg->PropertyFlags & CPF_Parm)) return false;
         Reflection::FParams call(fn);
-        return call.Call(plot);
+        return call.Call(object);
+    }
+
+    static int Riding(APlayerController* pc)
+    {
+        auto fn = pc->FindFunction(FName(L"IsInAircraft", FNAME_Find));
+        if (!fn || !fn->HasAnyFunctionFlags(FUNC_Native) || fn->HasAnyFunctionFlags(FUNC_Net)) return -1;
+        Reflection::FParams query(fn);
+        const auto* aboard = query.Call(pc) ? query.Get<bool>(L"ReturnValue") : nullptr;
+        return aboard ? (*aboard ? 1 : 0) : -1;
     }
 
     struct Flight
     {
-        Residency residency;
+        Levels::Catalog catalog;
+        double lastScore = 0., nextSample = 0.;
+        int lastPoint = -1, prepared = -1, restored = 0;
+        bool reboarded = false;
+        int firstPassenger = -1;
+        std::vector<TWeakObjectPtr<ABuildingFoundation>> samples;
+        std::vector<FName> attempted;
         TWeakObjectPtr<UWorld> world;
         TWeakObjectPtr<APlayerController> player;
         TWeakObjectPtr<AFortAthenaAircraft> bus;
         TWeakObjectPtr<AFortSafeZoneIndicator> circle;
         int round = -1, pass = 0, grids = 0, plots = 0, visible = 0, requested = 0;
-        bool athena = false;
+        bool athena = false, warnedPlacement = false;
         int stage = -1, missing = 0, detached = 0, refused = 0, sent = 0;
         FVector center{};
         float range = 0.f;
@@ -283,7 +143,7 @@ namespace DuelStreaming
                 const auto& entry = changed[--release];
                 auto plot = entry.plot.Get();
                 auto stream = entry.stream.Get();
-                if (plot && stream && plot->GetWorld() == w &&
+                if (plot && !plot->IsPendingKill() && stream && !stream->IsPendingKill() && plot->GetWorld() == w &&
                     plot->LevelToStream == entry.package &&
                     static_cast<const TArray<ULevelStreaming*>&>(w->StreamingLevels).Contains(stream) &&
                     (entry.instance.IsNone() ? plot->LevelStreamInfo == stream :
@@ -298,23 +158,71 @@ namespace DuelStreaming
             }
         }
 
-        void Stop(UWorld* w, bool permanent = false)
+        void Stop(UWorld* w)
         {
-            residency.Stop(permanent);
+            Levels::Stop();
+            catalog.Release(w, center, range, true);
             release = changed.size();
             ReleaseOutside(w, true);
+        }
+
+        // A score changes while the last pawn is still on the ground.
+        // The intermediate Warmup is our opportunity to restore the owning
+        // player's pre-boarding state before the next aircraft replicates.
+        void Prepare(APlayerController* pc, AFortGameStateAthena* state, int score)
+        {
+            if (score != lastPoint)
+            {
+                lastPoint = score;
+                Levels::requests.clear();
+            }
+            if (state->GamePhase != EAthenaGamePhase::GetWarmup() || prepared == score || !pc->GetPawn()) return;
+            auto owner = ObjectField(pc, L"PlayerState");
+            if (!owner || owner->IsPendingKill()) return;
+            prepared = score;
+            auto passenger = Flag(owner->GetClass(), L"bInAircraft");
+            if (passenger)
+            {
+                if (!score) firstPassenger = passenger->GetPropertyValue_InContainer(owner) ? 1 : 0;
+                else if (firstPassenger == 0) passenger->SetPropertyValue_InContainer(owner, false);
+            }
+            Log::Info(L"KTB: POI Duel boarding {} with {}, initial passenger {}",
+                score + 1, pc->StateName.ToString().ToStdString(), firstPassenger);
+        }
+
+        // Sample real native grids, POIs and houses on round one. No world
+        // writes, distance overrides or extra load requests on that flight.
+        void Learn(UWorld* w, double now)
+        {
+            if (catalog.models[0].type.IsValid() && catalog.models[1].type.IsValid() &&
+                catalog.models[2].type.IsValid()) return;
+            if (samples.empty())
+            {
+                if (now < nextSample) return;
+                nextSample = now + 3.;
+                auto type = ABuildingFoundation::StaticClass();
+                if (!type) return;
+                for (auto actor : UGameplayStatics::GetAllActorsOfClass(w, type))
+                    if (actor && !actor->IsPendingKill()) samples.emplace_back(static_cast<ABuildingFoundation*>(actor));
+            }
+            for (int n = 0; !samples.empty() && n < 64; ++n)
+            {
+                auto plot = samples.back().Get();
+                samples.pop_back();
+                if (plot && !plot->IsPendingKill() && plot->GetWorld() == w) catalog.Observe(plot, w);
+            }
         }
 
         // A notification before possession can do nothing. Allow one further
         // attempt per missing plot when the pawn arrives and one on landing.
         bool Visit(ABuildingFoundation* plot, UWorld* w)
         {
-            if (!plot || plot->GetWorld() != w || !Near(plot, center, range)) return false;
+            if (!plot || plot->IsPendingKill() || plot->GetWorld() != w || !Near(plot, center, range)) return false;
             const FName package = plot->LevelToStream;
             if (package.IsNone()) return false;
             const FString path = package.ToString();
             const bool grid = path.StartsWith(L"Sublevel_X") || path.Contains(L"/Streaming/Sublevel_X");
-            if (!grid && !path.StartsWith(L"Athena_POI_") &&
+            if (!grid && !path.StartsWith(L"Athena_") &&
                 !path.StartsWith(L"/Temp/Game/Athena/Maps/", ESearchCase::IgnoreCase) &&
                 !path.StartsWith(L"/Game/Athena/Maps/", ESearchCase::IgnoreCase)) return false;
             if (path.Contains(L"/Landscape/") || path.Contains(L"/Background/")) return false;
@@ -322,37 +230,57 @@ namespace DuelStreaming
             else ++plots;
             ULevelStreaming* stream = plot->LevelStreamInfo;
             bool touched = false;
-            auto registered = [w](ULevelStreaming* level) {
-                return level && !level->IsPendingKill() &&
-                    static_cast<const TArray<ULevelStreaming*>&>(w->StreamingLevels).Contains(level);
-            };
-            // A plot can retain a detached object after streaming out. Reuse
-            // only its exact network package in this world, including the
-            // instance suffix. A source map name alone can refer to many plots.
             FName instance{};
-            if (!registered(stream) && stage > 0)
-            {
-                const FName name = stream && !stream->IsPendingKill() ? stream->GetWorldAssetPackageFName() : package;
-                if (!name.IsNone() && name.ToString().StartsWith(L"/Temp/Game/Athena/Maps/", ESearchCase::IgnoreCase))
+            auto registered = [w](ULevelStreaming* s) { return Levels::Registered(w, s); };
+            auto existing = [&](FName name) {
+                if (registered(stream) || Levels::Identity::Read(name).kind == Levels::Kind::Invalid) return;
+                if (auto live = w->GetLevelStreamingForPackageName(name); registered(live))
                 {
-                    if (auto live = w->GetLevelStreamingForPackageName(name); registered(live))
-                    {
-                        stream = live;
-                        instance = name;
-                    }
-                    touched = true;
+                    stream = live;
+                    instance = name;
                 }
+            };
+            // The old instance pointer can be detached while LevelToStream
+            // already names an attached replacement. Check both identities.
+            if (!registered(stream))
+            {
+                existing(package);
+                if (stream && !stream->IsPendingKill() && !registered(stream))
+                    existing(stream->GetWorldAssetPackageFName());
             }
             if (!registered(stream) && std::none_of(notified.begin(), notified.end(), [plot](const auto& p) { return p.Get() == plot; }))
             {
                 notified.emplace_back(plot);
-                if (NotifyPlot(plot)) ++sent;
+                if (Notify(plot, L"OnRep_LevelToStream")) ++sent;
                 touched = true;
                 if (plot->IsPendingKill() || plot->LevelToStream != package) return touched;
                 stream = plot->LevelStreamInfo;
+                existing(package);
+            }
+            if (!registered(stream) && stage > 0 && pass > 0)
+            {
+                const auto id = catalog.Match(package);
+                if (id.kind != Levels::Kind::Invalid)
+                {
+                    existing(id.package);
+                    if (!registered(stream) && std::find(attempted.begin(), attempted.end(), id.package) == attempted.end() &&
+                        catalog.models[static_cast<int>(id.kind)].type.IsValid())
+                    {
+                        attempted.push_back(id.package);
+                        touched = true;
+                        if (catalog.Restore(plot, w, id))
+                        {
+                            ++restored;
+                            ++requested;
+                            return true;
+                        }
+                        ++refused;
+                    }
+                }
             }
             if (!stream) { ++missing; return touched; }
             if (!registered(stream)) { ++detached; return touched; }
+            if (!catalog.Reuse(plot, stream)) { ++refused; return touched; }
             ULevel* level = stream->LoadedLevel;
             const bool shown = level && ULevel::HasIsVisible() && level->bIsVisible;
             Flags before;
@@ -371,10 +299,13 @@ namespace DuelStreaming
 
         void Update(UWorld* w, APlayerController* pc, AFortGameStateAthena* state, int score)
         {
+            Prepare(pc, state, score);
             const bool flying = state->GamePhase == EAthenaGamePhase::GetAircraft();
             if (!flying && state->GamePhase != EAthenaGamePhase::GetSafeZones()) return;
             auto current = flying ? state->GetAircraft(0) : nullptr;
             const double now = FPlatformTime::Seconds();
+            const bool canPlace = Levels::HasPlacementFields();
+            if (!score && canPlace) Learn(w, now);
             if (current && !current->IsPendingKill() && current != bus.Get() && !pc->GetPawn())
             {
                 bus = current;
@@ -384,11 +315,33 @@ namespace DuelStreaming
                 stage = -1;
                 pending.clear();
                 notified.clear();
-                pass = 0;
+                pass = restored = 0;
+                attempted.clear();
+                reboarded = false;
+                Log::Info(L"KTB: POI Duel flight {} native aboard {}, controller {}", score + 1,
+                    Riding(pc), pc->StateName.ToString().ToStdString());
             }
             // Arm only on a fresh aircraft after a point, never on a score
             // change over the old POI. Keep working after the passenger jumps.
             if (score != round || now - started > 85.) return;
+            // The aircraft array and the phase can arrive on separate
+            // updates. Give normal replication a tick, then replay only the
+            // local aircraft notification, once, for a missing passenger.
+            if (score && !reboarded && flying && current && current == bus.Get() &&
+                !current->IsPendingKill() && !pc->GetPawn() && now - started >= .1)
+            {
+                reboarded = true;
+                if (Riding(pc) == 0 && Notify(state, L"OnRep_Aircraft"))
+                    Log::Info(L"KTB: POI Duel flight {} replayed boarding, native aboard {}", score + 1, Riding(pc));
+            }
+            // Boarding and manual jump must work even when this build cannot
+            // describe a level transform. Never guess a placement in that case.
+            if (!canPlace)
+            {
+                if (!warnedPlacement) Log::Info(L"KTB: POI Duel level placement unavailable, using native streaming");
+                warnedPlacement = true;
+                return;
+            }
             if (!AFortGameStateAthena::HasSafeZoneIndicator() || !AFortSafeZoneIndicator::HasNextCenter()) return;
             AFortSafeZoneIndicator* zone = state->SafeZoneIndicator;
             if (!zone || zone->IsPendingKill() || zone->GetWorld() != w) return;
@@ -405,9 +358,8 @@ namespace DuelStreaming
                 release = changed.size();
             }
             if (circle.Get() != zone) return;
-            // Do not undo a retained request on each subsequent drop. A
-            // detached level cannot be recovered by toggling its old flags.
-            if (!residency.active && release) ReleaseOutside(w);
+            if (release) ReleaseOutside(w);
+            catalog.Release(w, center, range, false);
             auto pawn = pc->GetPawn();
             int currentStage = 0;
             if (pawn && pawn->GetWorld() == w && !pawn->IsPendingKill())
@@ -424,6 +376,9 @@ namespace DuelStreaming
                 stage = currentStage;
                 pending.clear();
                 notified.clear();
+                // A stale instance can finish unloading during the dive.
+                // Retry a rejected registration once on landing.
+                attempted.clear();
                 sent = 0;
                 Log::Info(L"KTB: POI Duel return {} stage {}, controller {}, waiting {}",
                     round + 1, stage, pc->StateName.ToString().ToStdString(),
@@ -431,7 +386,7 @@ namespace DuelStreaming
             }
             // Recollect a few times to include nested foundations that appear
             // only after their parent POI loads. Never flush or pin a level.
-            static constexpr double times[] = {0., 2., 7., 13., 23., 42., 67.};
+            static constexpr double times[] = {0., 1., 2.5, 4., 6., 9., 13., 19., 27., 42., 67.};
             if (!changedStage && pending.empty() &&
                 (pass >= static_cast<int>(sizeof(times) / sizeof(*times)) || now - started < times[pass])) return;
             if (pending.empty())
@@ -440,8 +395,14 @@ namespace DuelStreaming
                 if (!type) return;
                 grids = plots = visible = requested = 0;
                 missing = detached = refused = 0;
+                catalog.counts.clear();
                 for (auto actor : UGameplayStatics::GetAllActorsOfClass(w, type))
-                    if (actor && !actor->IsPendingKill()) pending.emplace_back(static_cast<ABuildingFoundation*>(actor));
+                {
+                    if (!actor || actor->IsPendingKill()) continue;
+                    auto plot = static_cast<ABuildingFoundation*>(actor);
+                    pending.emplace_back(plot);
+                    catalog.Count(plot->LevelToStream);
+                }
             }
             // 100 ms timer. Bound both the spatial checks and the async work.
             for (int checked = 0, calls = 0; !pending.empty() && checked < 96 && calls < 3; ++checked)
@@ -453,8 +414,9 @@ namespace DuelStreaming
             if (pending.empty())
             {
                 ++pass;
-                Log::Info(L"KTB: POI Duel return {} stream pass {} stage {}: {} terrain, {} plots, {} visible, {} requested, {} notified, {} missing, {} detached, {} refused",
-                    round + 1, pass, stage, grids, plots, visible, requested, sent, missing, detached, refused);
+                Log::Info(L"KTB: POI Duel return {} stream pass {} stage {}: {} terrain, {} plots, {} visible, {} requested, {} notified, {} missing, {} detached, {} refused, {} restored, {} host packages",
+                    round + 1, pass, stage, grids, plots, visible, requested, sent, missing, detached, refused,
+                    restored, Levels::requests.size());
             }
         }
     };
@@ -465,7 +427,7 @@ namespace DuelStreaming
         auto world = Natives::GWorld ? static_cast<UWorld*>(GWorld) : nullptr;
         if (!world || world->IsPendingKill() || world != flight.world.Get())
         {
-            flight.residency.Stop();
+            Levels::Stop();
             flight = Flight{};
             if (!world || world->IsPendingKill()) return;
             flight.world = world;
@@ -483,19 +445,18 @@ namespace DuelStreaming
         if (!pc || pc->IsPendingKill() || !PoiDuel::ReadScore(pc, ours, theirs))
         {
             // A replacement player state can briefly have no replicated score.
-            if (now - flight.residency.lastScore > 2.) flight.Stop(world);
+            if (flight.lastScore && now - flight.lastScore > 2.) flight.Stop(world);
             return;
         }
         if (ours >= 10 || theirs >= 10)
         {
-            flight.Stop(world, true);
+            flight.Stop(world);
             return;
         }
         auto state = Cast<AFortGameStateAthena>(world->GetGameState());
         if (!state || state->IsPendingKill()) return;
-        const bool retained = flight.residency.active;
-        flight.residency.Update(world, now);
-        if (retained && !flight.residency.active) flight.release = flight.changed.size();
+        flight.lastScore = now;
+        if (Levels::HasPlacementFields()) Levels::Listen(pc);
         flight.Update(world, pc, state, ours + theirs);
     }
 }

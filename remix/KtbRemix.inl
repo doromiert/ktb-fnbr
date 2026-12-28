@@ -36,6 +36,7 @@
 #include "UObject/UObjectGlobals.h"
 #include "UObject/UnrealType.h"
 #include "UObject/ObjectKey.h"
+#include "UObject/Stack.h"
 #include "UObject/WeakObjectPtr.h"
 #include <algorithm>
 #include <deque>

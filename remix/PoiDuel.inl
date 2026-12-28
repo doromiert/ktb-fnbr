@@ -157,7 +157,7 @@ namespace PoiDuel
                 const wchar_t* lines[] = {
                     L"POI Duel", L"Battle Royale",
                     L"Drop In", L"The bus flies over a new location each round. Land inside the circle.",
-                    L"Gear Up", L"Find a weapon fast. You both start with 200 health and 200 shield.",
+                    L"Gear Up", L"You both start with 200 health, 200 shield and 200 of each material.",
                     L"First to 10", L"Eliminate your rival to win the round. Win 10 rounds to take the match."
                 };
                 FText tips[8];

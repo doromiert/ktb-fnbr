@@ -17,7 +17,9 @@ Run `python3 prepare-bots.py --classic` from the repository root for Chapter 1. 
 
 On v3.6 the first warmup deadline expires before the second flight. The host gives each return flight a fresh countdown and a short window for both players to acknowledge possession. A controller can report the bus as its view target while still spectating. The client samples the normal first-flight camera and uses a local camera only if a later flight puts the view too close to the bus. Possessing the new pawn releases that camera.
 
-For terrain, compare the client's foundation distance and loaded level counts with the host's per-player visible level counts. A successful streaming request alone does not establish that the client has a level instance or collision. Check a distant drop and a return to a previously visited area. Confirm that the client's distance overrides end when the series finishes or the player returns to the lobby.
+On the first drop, look for the client's “recorded first-drop level setup” messages for terrain, POIs and buildings. On later flights, compare the client's boarding, host package and visible level counts with the host's per-player visible level counts. The client can recreate an absent stream only when the first drop established its class and placement convention and the destination has an unambiguous package name. It leaves the global streaming distances alone. A successful request alone does not establish that collision is present. Check a distant drop and a return to a previously visited area after both winning and losing a round.
+
+On each drop, check both “starts with 200 each of wood, stone and metal” messages and confirm that spending materials does not trigger a refill. Solo Duel uses the bot's building inventory for this grant. A two-person lobby uses both players' inventories.
 
 ## Chapter runtime
 
