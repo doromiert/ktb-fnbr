@@ -9763,7 +9763,7 @@ index 97ea2fd..3139aa8 100644
      float WarmupActivityUntil = 0.0f;
      float NextLookAroundTime = 0.0f;
 diff --git a/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp b/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
-index 24e2f96..7907fbc 100644
+index 24e2f96..d63fef6 100644
 --- a/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
 +++ b/FortniteGame/Source/FortniteGame/Private/Athena/FortGameModeAthena.cpp
 @@ -11,11 +11,15 @@
@@ -9959,7 +9959,7 @@ index 24e2f96..7907fbc 100644
              }
              WarmupAnswered(Watch);
          });
-@@ -2632,6 +2736,1271 @@ static TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe> WarmupOf(const AFortGameMod
+@@ -2632,6 +2736,1282 @@ static TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe> WarmupOf(const AFortGameMod
      return Warmup && Warmup->GameMode.Get() == GameMode ? Warmup : nullptr;
  }
 
@@ -10894,6 +10894,17 @@ index 24e2f96..7907fbc 100644
 +        }
 +        Seat.bDropVerified = true;
 +        SetDuelPassenger(PC, Seat.Get(), false);
++        // A return jump can possess before BeginSkydiving, skipping the first
++        // flight's airborne equip in Possess. Use only the owned harvesting tool.
++        if (AFortPlayerPawnAthena::HasIsSkydiving() && Pawn->bIsSkydiving &&
++            AFortPawn::HasCurrentWeapon() && !static_cast<AFortWeapon*>(Pawn->CurrentWeapon) &&
++            AFortPlayerController::HasQuickBars() && static_cast<AFortQuickBars*>(PC->QuickBars))
++        {
++            if (const FFortItemEntry* Tool = PC->FindPickaxeEntry(PC->GetLoadoutPickaxe()))
++            {
++                PC->ServerExecuteInventoryItem_Implementation(Tool->ItemGuid);
++            }
++        }
 +        GameMode->ApplyPoiDuelVitals(Pawn);
 +        SetDuelCamera(PC, Pawn);
 +        UE_LOG(LogFortGameModeAthena, Log, TEXT("KTB POI Duel: %s %s as %s, camera %s, vitals %s, from bus %d"),
@@ -11231,7 +11242,7 @@ index 24e2f96..7907fbc 100644
  // KeepSessionRoom keeps the room the game gave the game session. The game gives it when it creates its online
  // session, a few seconds after the world's start (3.3: MaxPlayers 4, the config's, at FinishWorldInitialization and
  // 100 some 8 s later), and the match assignment lowers it to the players it reserved, which can come right after
-@@ -2689,6 +4058,7 @@ static void UpdateLatePlayers(AFortGameModeAthena* GameMode);
+@@ -2689,6 +4069,7 @@ static void UpdateLatePlayers(AFortGameModeAthena* GameMode);
  // runs it.
  static void UpdateWarmup(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
  {
@@ -11239,7 +11250,7 @@ index 24e2f96..7907fbc 100644
      AFortGameStateAthena* GameState = AthenaGameStateOf(GameMode);
      UWorld* World = GameMode->GetWorld();
      if (!GameState || !World)
-@@ -2698,6 +4068,29 @@ static void UpdateWarmup(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
+@@ -2698,6 +4079,29 @@ static void UpdateWarmup(AFortGameModeAthena* GameMode, FWarmupWatch& Watch)
      const uint8_t Phase = GameState->GamePhase;
      const bool bWarmup = Phase == EAthenaGamePhase::GetWarmup();
 
@@ -11269,7 +11280,7 @@ index 24e2f96..7907fbc 100644
      KeepSessionRoom(GameMode, Watch, Phase);
      if (Phase <= EAthenaGamePhase::GetWarmup())
      {
-@@ -2742,7 +4135,7 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
+@@ -2742,7 +4146,7 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
      TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe> Watch = WarmupOf(GameMode);
      AFortGameStateAthena* GameState = Watch ? AthenaGameStateOf(GameMode) : nullptr;
      UWorld* World = GameMode->GetWorld();
@@ -11278,7 +11289,7 @@ index 24e2f96..7907fbc 100644
      {
          return;
      }
-@@ -2775,7 +4168,49 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
+@@ -2775,7 +4179,49 @@ static void ReportWarmupNow(AFortGameModeAthena* GameMode)
              }
          }
      }
@@ -11329,7 +11340,7 @@ index 24e2f96..7907fbc 100644
  }
 
  // The match's playlist is in: its mode's settings are asked for at once (a report that is out was made without it, so
-@@ -2877,7 +4312,10 @@ static void WarmupAnswered(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>&
+@@ -2877,7 +4323,10 @@ static void WarmupAnswered(const TSharedPtr<FWarmupWatch, ESPMode::ThreadSafe>&
          return;
      }
      const bool bWarmup = GameState->GamePhase == EAthenaGamePhase::GetWarmup();
@@ -11341,7 +11352,7 @@ index 24e2f96..7907fbc 100644
  }
 
  // Testing only (-CoreBotMatch, a headless bots-only match) with Epic's own bots: at the countdown's end
-@@ -2959,6 +4397,10 @@ void AFortGameModeAthena::StartWarmupReports()
+@@ -2959,6 +4408,10 @@ void AFortGameModeAthena::StartWarmupReports()
      // matchmakingservice/warmup) from its world's start and sets the warmup's length; with late joining on it opens
      // its match during the warmup, reports its players and time left every second so the backend sends it the parties
      // that queue, and gives each of them a team.
@@ -11352,7 +11363,7 @@ index 24e2f96..7907fbc 100644
      Warmup = MakeShared<FWarmupWatch, ESPMode::ThreadSafe>();
      Warmup->GameMode = FWeakObjectPtr(this);
      UpdateWarmup(this, *Warmup);
-@@ -4335,6 +5777,22 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
+@@ -4335,6 +5788,22 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
      // the lock and the henchman spawners, and releases a lock still on as a fallback.
      if (GameState && GameState->GamePhase == EAthenaGamePhase::GetWarmup() && Events.HandledPhase != EAthenaGamePhase::GetWarmup())
      {
@@ -11375,7 +11386,7 @@ index 24e2f96..7907fbc 100644
          UAthenaNavSystem::RemoveNavigationLocks(GetWorld(), true, L"as the warmup begins");
      }
      else if (GameState && GameState->GamePhase == EAthenaGamePhase::GetAircraft() && Events.HandledPhase != EAthenaGamePhase::GetAircraft())
-@@ -4351,6 +5809,10 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
+@@ -4351,6 +5820,10 @@ void AFortGameModeAthena::HandleGamePhaseChanged()
  void AFortGameModeAthena::HandleGamePhaseStepChanged()
  {
  #if WITH_SERVER_CODE

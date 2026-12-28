@@ -115,7 +115,7 @@ namespace DuelStreaming
         Levels::Catalog catalog;
         double lastScore = 0., nextSample = 0.;
         int lastPoint = -1, prepared = -1, restored = 0;
-        bool reboarded = false;
+        bool reboarded = false, missedBoarding = false;
         int firstPassenger = -1;
         std::vector<TWeakObjectPtr<ABuildingFoundation>> samples;
         std::vector<FName> attempted;
@@ -123,7 +123,7 @@ namespace DuelStreaming
         TWeakObjectPtr<APlayerController> player;
         TWeakObjectPtr<AFortAthenaAircraft> bus;
         TWeakObjectPtr<AFortSafeZoneIndicator> circle;
-        int round = -1, pass = 0, grids = 0, plots = 0, visible = 0, requested = 0;
+        int round = -1, pass = 0, grids = 0, plots = 0, loaded = 0, visible = 0, requested = 0, armed = 0;
         bool athena = false, warnedPlacement = false;
         int stage = -1, missing = 0, detached = 0, refused = 0, sent = 0;
         FVector center{};
@@ -257,7 +257,10 @@ namespace DuelStreaming
                 stream = plot->LevelStreamInfo;
                 existing(package);
             }
-            if (!registered(stream) && stage > 0 && pass > 0)
+            // A missing EnterAircraft also skips the usual exit preload.
+            // Give the native plot one pass, then start while still on the
+            // bus when that transition is known to have failed.
+            if (!registered(stream) && pass > 0 && (stage > 0 || missedBoarding))
             {
                 const auto id = catalog.Match(package);
                 if (id.kind != Levels::Kind::Invalid)
@@ -282,16 +285,19 @@ namespace DuelStreaming
             if (!registered(stream)) { ++detached; return touched; }
             if (!catalog.Reuse(plot, stream)) { ++refused; return touched; }
             ULevel* level = stream->LoadedLevel;
-            const bool shown = level && ULevel::HasIsVisible() && level->bIsVisible;
+            const bool present = level && !level->IsPendingKill() && level != w->PersistentLevel;
+            const bool shown = present && ULevel::HasIsVisible() && level->bIsVisible;
+            if (present) ++loaded;
+            if (shown) ++visible;
             Flags before;
             if (!before.Read(stream)) { ++refused; return touched; }
-            if (before.Full() && (shown || !stage))
+            if (before.Full())
             {
-                if (shown) ++visible;
+                ++armed;
                 return touched;
             }
             if (!Flags{}.Apply(stream)) { ++refused; return touched; }
-            if (!before.Full() && std::none_of(changed.begin(), changed.end(), [stream](const Change& c) { return c.stream.Get() == stream; }))
+            if (std::none_of(changed.begin(), changed.end(), [stream](const Change& c) { return c.stream.Get() == stream; }))
                 changed.push_back({plot, stream, package, instance, before});
             ++requested;
             return true;
@@ -317,7 +323,7 @@ namespace DuelStreaming
                 notified.clear();
                 pass = restored = 0;
                 attempted.clear();
-                reboarded = false;
+                reboarded = missedBoarding = false;
                 Log::Info(L"KTB: POI Duel flight {} native aboard {}, controller {}", score + 1,
                     Riding(pc), pc->StateName.ToString().ToStdString());
             }
@@ -333,6 +339,7 @@ namespace DuelStreaming
                 reboarded = true;
                 if (Riding(pc) == 0 && Notify(state, L"OnRep_Aircraft"))
                     Log::Info(L"KTB: POI Duel flight {} replayed boarding, native aboard {}", score + 1, Riding(pc));
+                missedBoarding = Riding(pc) == 0;
             }
             // Boarding and manual jump must work even when this build cannot
             // describe a level transform. Never guess a placement in that case.
@@ -393,7 +400,7 @@ namespace DuelStreaming
             {
                 auto type = ABuildingFoundation::StaticClass();
                 if (!type) return;
-                grids = plots = visible = requested = 0;
+                grids = plots = loaded = visible = requested = armed = 0;
                 missing = detached = refused = 0;
                 catalog.counts.clear();
                 for (auto actor : UGameplayStatics::GetAllActorsOfClass(w, type))
@@ -414,8 +421,8 @@ namespace DuelStreaming
             if (pending.empty())
             {
                 ++pass;
-                Log::Info(L"KTB: POI Duel return {} stream pass {} stage {}: {} terrain, {} plots, {} visible, {} requested, {} notified, {} missing, {} detached, {} refused, {} restored, {} host packages",
-                    round + 1, pass, stage, grids, plots, visible, requested, sent, missing, detached, refused,
+                Log::Info(L"KTB: POI Duel return {} stream pass {} stage {}: {} terrain, {} plots, {} load flags set, {} loaded, {} visible, {} requested, {} notified, {} missing, {} detached, {} refused, {} restored, {} host packages",
+                    round + 1, pass, stage, grids, plots, armed, loaded, visible, requested, sent, missing, detached, refused,
                     restored, Levels::requests.size());
             }
         }

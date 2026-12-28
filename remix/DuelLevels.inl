@@ -172,6 +172,7 @@ namespace Levels
         enum class Path { Bare, SourceObject, InstanceObject };
         Path format = Path::Bare;
         bool sampled = false;
+        bool initialLoad = false, initialShow = false;
 
         void Observe(ABuildingFoundation* plot, ULevelStreaming* stream, const Identity& id)
         {
@@ -208,10 +209,96 @@ namespace Levels
                         bindings.push_back({event, name});
                 }
             }
+            if (auto flag = Flag(stream->GetClass(), L"bInitiallyLoaded"))
+                initialLoad = flag->GetPropertyValue_InContainer(stream);
+            if (auto flag = Flag(stream->GetClass(), L"bInitiallyVisible"))
+                initialShow = flag->GetPropertyValue_InContainer(stream);
             type = stream->GetClass();
-            Log::Info(L"KTB: POI Duel recorded first-drop level setup for {} with {} callbacks", id.asset, bindings.size());
+            Log::Info(L"KTB: POI Duel recorded first-drop level setup for {} with {} callbacks, initial load {} show {}",
+                id.asset, bindings.size(), initialLoad, initialShow);
         }
     };
+
+    // On 3.6 appending a new object to UWorld::StreamingLevels leaves it
+    // outside the streaming state machine. CreateInstance registers it with
+    // the engine. Unlike LoadLevelInstance it accepts the replicated name.
+    static ULevelStreaming* CreateRegistered(UWorld* world, const Model& model, const Identity& id,
+        const FTransform& transform)
+    {
+        // The caller limits attempts to once per package per flight stage.
+        auto reject = [&](const wchar_t* reason) -> ULevelStreaming* {
+            Log::Info(L"KTB: POI Duel could not register {} ({})", id.asset, reason);
+            return nullptr;
+        };
+        auto type = model.type.Get();
+        if (!type || type->IsPendingKill() || type->GetFName() != FName(L"LevelStreamingKismet", FNAME_Find))
+            return reject(L"unexpected first-drop class");
+        auto prototype = NewObject<ULevelStreaming>(world, type, FName(), RF_Transient);
+        if (!prototype || prototype->GetOuter() != world || prototype->LoadedLevel)
+            return reject(L"invalid level prototype");
+        auto fn = prototype->FindFunction(FName(L"CreateInstance", FNAME_Find));
+        if (!fn || !fn->HasAnyFunctionFlags(FUNC_Native) || fn->HasAnyFunctionFlags(FUNC_Net) ||
+            !fn->GetNativeFunc()) return reject(L"native CreateInstance unavailable");
+        UProperty* input = nullptr;
+        for (auto arg = fn->GetChildProperties(); arg; arg = arg->Next)
+        {
+            if (!arg->GetClass()->HasAnyCastFlag(CASTCLASS_UProperty) ||
+                (arg->PropertyFlags & (CPF_Parm | CPF_ReturnParm)) != CPF_Parm) continue;
+            if (input || !arg->GetClass()->HasAnyCastFlag(CASTCLASS_UStrProperty))
+                return reject(L"unexpected CreateInstance input");
+            input = arg;
+        }
+        auto output = static_cast<UObjectProperty*>(Field(fn, L"ReturnValue", CASTCLASS_UObjectProperty));
+        if (!input || input->ArrayDim != 1 || input->ElementSize != sizeof(FString) || input->GetOffset_ForInternal() != 0 ||
+            !output || output->ArrayDim != 1 ||
+            output->ElementSize != sizeof(ULevelStreaming*) || output->GetOffset_ForInternal() != sizeof(FString) ||
+            !(output->PropertyFlags & CPF_ReturnParm) || output->PropertyClass != ULevelStreaming::StaticClass())
+            return reject(L"unexpected CreateInstance signature");
+
+        // The prototype supplies the destination directory. Its unique leaf
+        // belongs to this exact placement. The disk package is the original
+        // /Game asset, never the transient /Temp instance.
+        const auto dst = id.package.ToString().ToStdString();
+        const auto leaf = dst.substr(dst.rfind(L'/') + 1);
+        auto path = dst;
+        if (model.format == Model::Path::SourceObject) path += L"." + id.asset;
+        if (model.format == Model::Path::InstanceObject) path += L"." + leaf;
+        auto original = Source(prototype);
+        if (!original) return reject(L"missing source field");
+        const FName source(id.source.c_str());
+        prototype->GetMember_WorldAsset().SetPath(FString(path.c_str()));
+        *original = source;
+        prototype->GetMember_LevelTransform() = transform;
+        if (source.IsNone() || prototype->GetWorldAssetPackageFName() != id.package)
+            return reject(L"unresolved level identity");
+        Reflection::FParams call(fn, true);
+        if (!call.Set(*input->GetFName().ToString(), FString(leaf.c_str())) || !call.Call(prototype))
+            return reject(L"CreateInstance failed");
+        auto stream = call.Take<ULevelStreaming*>(L"ReturnValue");
+        if (!Registered(world, stream) || stream == prototype || stream->GetOuter() != world ||
+            stream->GetClass() != type || stream->LoadedLevel) return reject(L"invalid returned stream");
+        auto actual = stream->GetWorldAssetPackageFName();
+        if (actual != id.package || world->GetLevelStreamingForPackageName(id.package) != stream)
+        {
+            Log::Info(L"KTB: POI Duel rejected level instance {}, expected {}",
+                actual.ToString().ToStdString(), dst);
+            return nullptr;
+        }
+        // CreateInstance derives PackageNameToLoad from the prototype's
+        // WorldAsset. Specify the cooked source before requesting any I/O.
+        auto disk = Source(stream);
+        Flags before;
+        if (!disk || !before.Read(stream)) return reject(L"unavailable initial state");
+        if ((before.load || before.show) && !Flags{-1, false, false}.Apply(stream))
+            return reject(L"could not defer initial load");
+        *disk = source;
+        stream->GetMember_LevelTransform() = transform;
+        if (model.initialLoad)
+            if (auto flag = Flag(type, L"bInitiallyLoaded")) flag->SetPropertyValue_InContainer(stream, true);
+        if (model.initialShow)
+            if (auto flag = Flag(type, L"bInitiallyVisible")) flag->SetPropertyValue_InContainer(stream, true);
+        return stream;
+    }
 
     struct Lease
     {
@@ -271,8 +358,8 @@ namespace Levels
         }
 
         // Game thread, after the initial flight and after native activation
-        // has had an opportunity to complete. Set up a new, unloaded stream
-        // before registering it. Never rename a loaded or pending package.
+        // has had an opportunity to complete. Never rename a loaded or
+        // pending package, or report a visible level on the engine's behalf.
         ULevelStreaming* Restore(ABuildingFoundation* plot, UWorld* world, const Identity& id)
         {
             if (id.kind == Kind::Invalid || !id.Matches(plot->LevelToStream) || leases.size() >= 512) return nullptr;
@@ -284,34 +371,22 @@ namespace Levels
             if (world->GetLevelStreamingForPackageName(id.package)) return nullptr;
             auto transform = plot->GetTransform();
             if (!SamePlacement(transform, transform)) return nullptr;
-            auto stream = NewObject<ULevelStreaming>(world, type, FName(), RF_Transient);
-            if (!stream) return nullptr;
-            auto source = Source(stream);
-            if (!source || stream->LoadedLevel || stream->GetOuter() != world) return nullptr;
-            const auto dst = id.package.ToString().ToStdString();
-            auto path = dst;
-            if (model.format == Model::Path::SourceObject) path += L"." + id.asset;
-            if (model.format == Model::Path::InstanceObject) path += L"." + dst.substr(dst.rfind(L'/') + 1);
-            stream->GetMember_WorldAsset().SetPath(FString(path.c_str()));
-            *source = FName(id.source.c_str());
-            stream->GetMember_LevelTransform() = transform;
-            if (stream->GetWorldAssetPackageFName() != id.package || source->IsNone() ||
-                !SamePlacement(stream->GetMember_LevelTransform(), transform)) return nullptr;
+            for (const auto& binding : model.bindings)
+                if (!plot->FindFunction(binding.method)) return nullptr;
+            auto stream = CreateRegistered(world, model, id, transform);
+            if (!stream || plot->IsPendingKill() || plot->GetWorld() != world || plot->LevelStreamInfo != old ||
+                !id.Matches(plot->LevelToStream) || !SamePlacement(stream->GetMember_LevelTransform(), transform)) return nullptr;
             for (auto& binding : model.bindings)
             {
                 auto dispatcher = Event(stream, binding.event);
                 if (!dispatcher || !plot->FindFunction(binding.method)) return nullptr;
                 dispatcher->AddUniqueDynamic(plot, binding.method);
             }
-            Flags before;
-            if (!before.Read(stream) || !Flags{}.Apply(stream)) return nullptr;
-            if (plot->IsPendingKill() || plot->GetWorld() != world || plot->LevelStreamInfo != old ||
-                !id.Matches(plot->LevelToStream) || world->GetLevelStreamingForPackageName(id.package)) return nullptr;
-            // Publish the exact client instance through both of the usual
-            // owners. The engine does all level I/O and network visibility.
-            world->GetMember_StreamingLevels().Add(stream);
+            // Ask for the false -> true transition only once both owners can
+            // see this instance. SetShouldBeLoaded now schedules a real load.
             plot->LevelStreamInfo = stream;
             leases.push_back({plot, stream, id.package});
+            if (!Flags{}.Apply(stream)) return nullptr;
             return stream;
         }
 
