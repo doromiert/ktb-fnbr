@@ -184,6 +184,8 @@ Select **KTB Remix → Season 3 v3.6**. Download installs the required build if 
 
 Run by Default follows your existing sprint binding. Hold it to walk and release it to run. With Toggle Sprint enabled, press it once to walk and again to run. Your keys and game settings stay unchanged.
 
+On a matching Remix server, breaking an unopened treasure chest drops the loot you would have found by searching it. A searched chest stays empty. Ammo boxes and llamas keep their usual behavior.
+
 Remix uses the ground-loot outline colors and sweep brightness recorded in Season 2 v1.11 (CL-3807424). Weapons and consumables get their colors as their rarity and materials load, even beyond 32 m or during inventory swaps. The grid keeps its color while the item flies into the backpack. Inventory swatches and item rarity stay unchanged.
 
 For the nearest 24 weapon and consumable pickups within 32 m, Remix draws the native long-distance flare at half brightness behind the grid. The flare faces the camera and fades smoothly to zero at its outer edge. It stays at the item's depth so the player and nearby walls can block it. The item keeps its normal spin, and the original grid still fades to the distant flare between 68 and 80 m.

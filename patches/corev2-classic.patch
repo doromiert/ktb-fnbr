@@ -11530,3 +11530,145 @@ index 1a72c7b..f1394c1 100644
      DefineUProperty(FString, PlayerName)
      // 12.00 (CL-11556442) drops the server's copy: only PlayerNamePrivate is left.
      static bool HasPlayerName() { return Member_PlayerName.IsAvailable(); }
+diff --git a/FortniteGame/Source/FortniteGame/Private/Building/BuildingContainer.cpp b/FortniteGame/Source/FortniteGame/Private/Building/BuildingContainer.cpp
+index 9c7df3a..a906e24 100644
+--- a/FortniteGame/Source/FortniteGame/Private/Building/BuildingContainer.cpp
++++ b/FortniteGame/Source/FortniteGame/Private/Building/BuildingContainer.cpp
+@@ -26,6 +26,7 @@
+ #include "Misc/CommandLine.h"
+ #include "Misc/Parse.h"
+ #include "Natives.h"
++#include "Packed.h"
+ #include "Pawns/FortPawn.h"
+ #include "Perception/AISense_Hearing.h"
+ #include "Player/FortPlayerController.h"
+@@ -33,6 +34,7 @@
+ #include "STW/FortGameModePvE.h"
+ #include "ReflectionParams.h"
+ #include "Templates/Casts.h"
++#include "TimerManager.h"
+ #include "UObject/Class.h"
+ #include "UObject/UnrealType.h"
+ #include "UObject/UObjectIterator.h"
+@@ -110,6 +112,7 @@ static FWeakObjectPtr PlaylistFloorLootWorld;
+ // default object (SpawnFloorLoot); added by ABuildingContainer::HookVTables. Core's hook data, not Epic's members.
+ static UFunction* FloorLootLevelShownHandler = nullptr;
+ static UFunction* FloorLootLevelHiddenHandler = nullptr;
++static UFunction* RemixChestDiedHandler = nullptr;
+
+ // Battle Royale's loot packages have some rows for one loot level only (from 1.8.2: the medium ammo of
+ // WorldList.AthenaAmmoLarge and WorldList.AthenaLoot.Ammo(.Medium), MinWorldLevel = MaxWorldLevel = 1, 2 and 3). The
+@@ -1080,10 +1083,65 @@ void ABuildingContainer::InitializeTierGroupData(EFortBuildingPersistentState St
+         UE_LOG(LogFortBuilding, Verbose, TEXT("ABuildingContainer::PostUpdate() Container: %s, ContainerLootTierKey: %s, AltMeshIdx: %d"), *GetName(), *static_cast<FName>(ContainerLootTierKey).ToString(), static_cast<int32_t>(AltMeshIdx));
+     }
+     UpdateReplicatedLootTier(this);
++    // Only the normal Athena treasure group. Ammo boxes, llamas and floor loot keep their own rules.
++    if (RemixChestDiedHandler && bAthena && !bDestroyed && !static_cast<FName>(ContainerLootTierKey).IsNone()
++        && (TierGroup == FName(L"Loot_AthenaTreasure") || static_cast<FName>(SearchLootTierGroup) == FName(L"Loot_Treasure")))
++    {
++        OnDied.AddUniqueDynamic(this, RemixChestDiedHandler->GetFName());
++    }
++#endif
++}
++
++DEFINE_FUNCTION(ABuildingContainer::execKtbRemixChestDied)
++{
++    P_FINISH;
++    P_NATIVE_BEGIN;
++#if WITH_SERVER_CODE
++    ABuildingContainer* Chest = static_cast<ABuildingContainer*>(Context);
++    UWorld* World = Chest->GetWorld();
++    if (World && !World->IsPendingKill() && !Chest->IsPendingKill() && Chest->Role == ROLE_Authority
++        && RemixChestDiedHandler && Chest->OnDied.Contains(Chest, RemixChestDiedHandler->GetFName()))
++    {
++        // Consume this binding once, including deaths from lost structural support. In 3.6 ApplySpawnPercent
++        // clears the tier *after* killing culled chests, so let the death and any pending search finish first.
++        Chest->OnDied.RemoveDynamic(Chest, RemixChestDiedHandler->GetFName());
++        World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(Chest, &ABuildingContainer::DropRemixChestLoot));
++    }
++#endif
++    P_NATIVE_END;
++}
++
++void ABuildingContainer::DropRemixChestLoot()
++{
++#if WITH_SERVER_CODE
++    UWorld* World = GetWorld();
++    if (!bDestroyed || IsPendingKill() || static_cast<FName>(ContainerLootTierKey).IsNone() || LootTestingData
++        || !World || World->IsPendingKill() || (Natives::GWorld && *Natives::GWorld != World)
++        || !World->GetNetDriver() || !AFortGameModeAthena::GetCurrent(this))
++    {
++        return;
++    }
++    ULevel* Level = GetLevel();
++    AFortGameStateAthena* State = Cast<AFortGameStateAthena>(reinterpret_cast<UObject*>(World->GetGameState()));
++    if (!Level || Level->IsPendingKill() || (ULevel::HasIsVisible() && !Level->bIsVisible)
++        || !State || State->IsPendingKill() || (State->GamePhase != EAthenaGamePhase::GetAircraft() && State->GamePhase != EAthenaGamePhase::GetSafeZones()))
++    {
++        return;
++    }
++    // The usual search path checks IsAlreadySearched and tosses the chest's own rolled loot without a searcher.
++    if (SpawnLootInternal(nullptr, LootSourceTypeFlag(), 0, true))
++    {
++        UE_LOG(LogFortBuilding, Log, TEXT("KTB Remix: dropped loot from broken chest %s"), *GetName());
++    }
+ #endif
+ }
+
+ bool ABuildingContainer::SpawnLoot(AFortPawn* Looter, uint8_t InPickupSourceTypeFlag, uint8_t InPickupSpawnSource)
++{
++    return SpawnLootInternal(Looter, InPickupSourceTypeFlag, InPickupSpawnSource, false);
++}
++
++bool ABuildingContainer::SpawnLootInternal(AFortPawn* Looter, uint8_t InPickupSourceTypeFlag, uint8_t InPickupSpawnSource, bool bRemixChestDeath)
+ {
+ #if WITH_SERVER_CODE
+     // Each pickup comes out marked with where it came from: InPickupSourceTypeFlag or'd into its PickupSourceTypeFlags
+@@ -1095,7 +1153,7 @@ bool ABuildingContainer::SpawnLoot(AFortPawn* Looter, uint8_t InPickupSourceType
+     // match doesn't spawn, #205) has nothing to search. A standing container opens without a looter too: 12.00's
+     // Season 12 locks (BGA_Athena_Lock_Parent_C::OpenContainers) call BP_SpawnLoot(nullptr) on their chest, and the
+     // game's IsAlreadySearched (0x19DD1A0) and SetSearched (0x19E44D0) don't need one.
+-    const bool bOpenedByDeath = bDestroyed && Finder::ContainerOpensOnDestruction();
++    const bool bOpenedByDeath = bDestroyed && (bRemixChestDeath || Finder::ContainerOpensOnDestruction());
+     if (Role < ROLE_Authority || (bDestroyed && !bOpenedByDeath))
+     {
+         return false;
+@@ -1279,6 +1337,24 @@ void ABuildingContainer::HookVTables()
+
+     FloorLootLevelShownHandler = ULevel::HasIsVisible() ? StaticClass()->AddNativeFunction(L"OnFloorLootLevelShown", &execOnFloorLootLevelShown) : nullptr;
+     FloorLootLevelHiddenHandler = ULevel::HasIsVisible() && ULevelStreaming::HasOnLevelHidden() ? StaticClass()->AddNativeFunction(L"OnFloorLootLevelHidden", &execOnFloorLootLevelHidden) : nullptr;
++#if WITH_SERVER_CODE
++    wchar_t Remix[2] = {};
++    if (Packed::Changelist() == 4019403 && GetEnvironmentVariableW(L"KTB_REMIX", Remix, 2) == 1 && Remix[0] == L'1'
++        && !Finder::ContainerOpensOnDestruction())
++    {
++        const UProperty* Property = ABuildingActor::StaticClass()->FindPropertyByName(FName(L"OnDied", FNAME_Find));
++        if (Property && Property->GetClass()->HasAnyCastFlag(CASTCLASS_UMulticastDelegateProperty)
++            && Property->ElementSize == static_cast<int32_t>(sizeof(FMulticastScriptDelegate)))
++        {
++            const UFunction* Signature = static_cast<const UMulticastDelegateProperty*>(Property)->SignatureFunction;
++            if (Signature)
++            {
++                RemixChestDiedHandler = StaticClass()->AddNativeFunction(L"KtbRemixChestDied", &execKtbRemixChestDied, Signature);
++            }
++        }
++        UE_LOG(LogFortBuilding, Log, TEXT("KTB Remix: loot from broken chests %s"), RemixChestDiedHandler ? L"enabled" : L"unavailable (OnDied)");
++    }
++#endif
+
+     const int32_t SpawnLootIndex = Natives::ABuildingContainer_SpawnLootIndex;
+     const int32_t PostUpdateIndex = Natives::ABuildingSMActor_PostUpdateIndex;
+diff --git a/FortniteGame/Source/FortniteGame/Public/Building/BuildingContainer.h b/FortniteGame/Source/FortniteGame/Public/Building/BuildingContainer.h
+index a3dbff2..cd72224 100644
+--- a/FortniteGame/Source/FortniteGame/Public/Building/BuildingContainer.h
++++ b/FortniteGame/Source/FortniteGame/Public/Building/BuildingContainer.h
+@@ -119,6 +119,9 @@ public:
+ private:
+     // Stays a member: it reads ABuildingSMActor's protected GetWorldManager/GetWorldLevel.
+     void SpawnFloorLoot();
++    DECLARE_FUNCTION(execKtbRemixChestDied);
++    void DropRemixChestLoot();
++    bool SpawnLootInternal(AFortPawn* Looter, uint8_t InPickupSourceTypeFlag, uint8_t InPickupSpawnSource, bool bRemixChestDeath);
+     static void PostLoadHK(ABuildingContainer* This);
+     static void PostUpdateHK(ABuildingContainer* This, uint8_t State, FFortBuildingRandomList* RandomList);
+     static void PostUpdateSuperHK(ABuildingContainer* This, uint8_t State, FFortBuildingRandomList* RandomList);
