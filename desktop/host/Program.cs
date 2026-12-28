@@ -117,19 +117,21 @@ try
     }
     var waitForBattleRoyale = !settings.Backend.UseRemote && settings.Servers.Enabled &&
         settings.Servers.BattleRoyaleInstances > 0 && KnownBuilds.HasBattleRoyale(changelist);
-    bool BattleRoyaleReady(ServerSlotView slot) =>
-        slot.State == ServerState.Ready &&
+    bool PrimaryBattleRoyale(ServerSlotView slot) =>
         host.ServerHosting(slot) is { BattleRoyale: true, Playlist: null } assignment &&
         assignment.Build == settings.SelectedBuild;
-    // On 3.6 a spare restarting alongside the client can stall both at startup.
-    // Arm this before the pool's first tick. If the ready server goes away the
-    // pool can start its replacement immediately, even during client startup.
+    bool BattleRoyaleReady(ServerSlotView slot) =>
+        slot.State == ServerState.Ready && PrimaryBattleRoyale(slot);
+    // On 3.6 simultaneous cold starts can stall all servers before any
+    // of them opens a port. Bring up one BR server, then the client, then
+    // spares. A failed slot stops blocking replacements immediately.
+    host.Servers.RequireServerPort = waitForBattleRoyale && changelist == 4019403;
     using var clientStartHold = waitForBattleRoyale && changelist == 4019403 && ServerPlan.For(settings).Count > 1
         ? new CancellationTokenSource() : null;
     if (clientStartHold != null)
     {
         var hold = clientStartHold.Token;
-        host.Servers.DeferStartsForClient = slot => !hold.IsCancellationRequested && BattleRoyaleReady(slot);
+        host.Servers.DeferStartsForClient = slot => !hold.IsCancellationRequested && PrimaryBattleRoyale(slot);
     }
     // Failed slots wait for other starts to finish before retrying alone.
     // Cover the whole local pool, including spares still booting after Play.

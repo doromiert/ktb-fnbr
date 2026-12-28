@@ -48,6 +48,8 @@ New local backends started by KTB use a **0-second queue gather time**. A ready 
 
 Requeuing needs a free Battle Royale server. With the default local startup timeout, KTB retries each server that hasn't reported ready after its first minute, even after the client launches. This includes spare servers. Servers already registering or hosting a match are left alone. Later attempts use Core's normal timeout. Custom timeouts still apply.
 
+On v3.6 the first local Battle Royale server must open its own UDP port before KTB accepts its ready message. This prevents a log left by an earlier process from blocking the startup retry. KTB gives the client time to reach the lobby before starting spare servers.
+
 Existing settings stay in place. To change the delay, open **Admin → Matchmaking → Queue Gather Time (Seconds)**, enter the desired value and click **Save Matchmaking Config**. The next match uses the new value without restarting Core.
 
 ## Windows local matches
@@ -191,6 +193,8 @@ On the bus and during the high part of a dive, the camera brings the far blur cl
 Both scope layers inherit the world's depth of field so nearby objects stay sharp. The bolt-action, semi-auto sniper and Hunting Rifle push distant blur out to 500 m while aiming. The scoped assault rifle and crossbow keep the usual 150 m ground focus. Scope reticles and night vision retain their own materials.
 
 With Core's local DLL provider, you can put a matching Remix server at `Remix/Core.dll` inside the configured DLL folder. The host uses it only for Season 3 Remix. Otherwise it uses the usual `Core.dll`. Restart the game and its host together for changes to bullet spread to take effect.
+
+For Linux playtests, set `KTB_REMIX_RUNTIME` to an absolute directory containing a matching `KtbHost.exe`, `KtbRemix.dll` and `bots/Core.dll`. Season 3 Remix resolves that directory once each time you press **Play**. You can point a symlink at the next complete build while a match is running. The change takes effect on your next launch and leaves regular Season 3 alone.
 
 At the Tilted Towers underpass, the upper road slab casts a black rectangle onto itself. Remix excludes that one instance from distance-field lighting. Normal shadows and the lower road stay unchanged.
 

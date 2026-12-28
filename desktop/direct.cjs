@@ -10,6 +10,16 @@ const execute=promisify(execFile)
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const unit='fortnite-ch1-launcher'
 const hostFile=p.join(__dirname,'local','host','KtbHost.exe')
+// Resolve once per Play so a preview update cannot mix files from two builds.
+async function remixHost(folder){
+ if(!p.isAbsolute(folder))throw Error('KTB_REMIX_RUNTIME must be an absolute directory.')
+ const dir=await fs.realpath(folder).catch(()=>{throw Error('The selected KTB Remix runtime is unavailable.')})
+ for(const name of ['KtbHost.exe','KtbRemix.dll','bots/Core.dll']){
+  const file=await fs.lstat(p.join(dir,name)).catch(()=>null)
+  if(!file?.isFile()||!file.size)throw Error('The selected KTB Remix runtime is missing '+name+'.')
+ }
+ return p.join(dir,'KtbHost.exe')
+}
 async function bundledRemix(host){
  try{
   const file=await fs.lstat(p.join(p.dirname(host),'KtbRemix.dll'))
@@ -150,6 +160,8 @@ async function direct({root,file,id,profile,opts={},protonPaths,remix=false,host
   if(!await chapterReady(root,platform,id))throw Error('Install the KTB chapter runtime in runtimes/core-chapters first.')
   host=p.join(bundle(root),'KtbHost.exe')
  }
+ const preview=platform==='linux'&&remix&&process.env.KTB_REMIX_RUNTIME
+ if(preview)host=await remixHost(preview)
  await fs.access(host).catch(()=>{throw Error('KtbHost.exe is missing. Build the session host or install the complete KTB package.')})
  if(remix&&!await bundledRemix(host))throw Error('This KTB package is missing the Remix client. Install a complete KTB release.')
  if(platform==='win32'){
@@ -180,7 +192,7 @@ async function direct({root,file,id,profile,opts={},protonPaths,remix=false,host
  let args
  if(platform==='linux'){
   const session=process.env.APPIMAGE?await persistentHost(root):{host}
-  args=linuxArgs(root,chapter?host:session.host,id,opts,await protonPaths(),remix)
+  args=linuxArgs(root,chapter||preview?host:session.host,id,opts,await protonPaths(),remix)
   if(session.script)args[args.length-1]=session.script
   const desktop=session.script?p.dirname(session.script):__dirname
   if(chapter&&!settings.Backend.UseRemote){

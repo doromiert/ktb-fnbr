@@ -11,21 +11,25 @@
          plan.AddRange(KnownBuilds.HostedPlaylistServers(settings.Servers, selected).Select(playlist => new ServerAssignment(name, true, playlist)));
 --- a/src/Core.Launcher.Hosting/Servers/ServerPool.cs
 +++ b/src/Core.Launcher.Hosting/Servers/ServerPool.cs
-@@ -97,1 +97,7 @@
+@@ -97,1 +97,10 @@
 +    /// <summary>Optional wall-clock limit for the first start of each slot, before it reports ready.</summary>
 +    public TimeSpan InitialReadyTimeout { get; set; }
 +
-+    /// <summary>Set before starting the pool. Checked under its lock once a server is ready.</summary>
++    /// <summary>Require a socket belonging to this process before accepting a ready line.</summary>
++    public bool RequireServerPort { get; set; }
++
++    /// <summary>Set before starting the pool. Checked while starting, registering and ready.</summary>
 +    public Func<ServerSlotView, bool>? DeferStartsForClient { get; set; }
 +
      public TimeSpan ReadyTimeout { get; private set; }
-@@ -247,3 +253,14 @@
+@@ -247,3 +256,15 @@
          var booting = _slots.Where(slot => slot.Booting).ToList();
          var due = _slots.Where(slot => slot.Server is null && !slot.Removing && slot.NextStart <= now).ToList();
 +        // Advance can make a server ready in the same tick a spare is due.
 +        // Leave running slots and the waiting slots' retry deadlines intact.
 +        if (due.Count > 0 && DeferStartsForClient is { } defer &&
-+            _slots.Any(slot => slot.State == ServerState.Ready && defer(slot.View())))
++            _slots.Any(slot => (slot.State is ServerState.Starting or ServerState.Registering or ServerState.Ready)
++                && defer(slot.View())))
 +        {
 +            foreach (var slot in due)
 +            {
@@ -34,7 +38,22 @@
 +            return changed;
 +        }
          var noRoom = booting.Count > 0 && due.Count > 0 ? _starter.BootBeside(booting.Count) : null;
-@@ -384,3 +401,7 @@
+@@ -372,8 +393,12 @@
+         if (slot.State == ServerState.Starting)
+         {
+-            if (server.Ready.IsCompleted)
++            var reportedReady = server.Ready.IsCompleted;
++            if (reportedReady)
++                slot.RefreshPorts(now);
++            // A previous process may have left its log at this reused PID.
++            // Stay on the startup timeout until the new server binds UDP.
++            if (reportedReady && (!RequireServerPort || slot.Ports.Count != 0))
+             {
+                 slot.State = ServerState.Registering;
+                 slot.ServerReadyAt = now;
+-                slot.RefreshPorts(now);
+                 _log.Write($"Server {slot.Instance}: \"Server ready\" after {(now - slot.StartedAt).TotalSeconds:0} s{OnPorts(slot)}; waiting for its matchmaking session");
+@@ -384,3 +409,7 @@
 -            if (ReadyTimeout > TimeSpan.Zero && slot.BootTime >= ReadyTimeout)
 +            // A stalled spare must time out even when several servers share boot time.
 +            // Once it has retried, allow the full configured budget on slow machines.
